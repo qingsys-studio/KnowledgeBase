@@ -1,0 +1,65 @@
+﻿schema_version: 1.2.0
+project_id: PROJECT-BOUND
+state_revision: 1
+last_writer:
+  module_id: dev-task-current
+  source_ref: init-project.ps1@Initialize-ExternalBinding
+workflow_phase: PLANNING
+binding:
+  binding_id: BINDING-0518688838ad
+  binding_version: 0
+  integrity_status: PASS
+current_anchor:
+  roadmap: null
+  milestone: null
+  mg: null
+  mod: null
+  fp: null
+  gate: null
+  adjustment: null
+  requirement_change: null
+quality:
+  technical_verification: NOT_RUN
+  design_acceptance: NOT_RUN
+  business_acceptance: NOT_REQUESTED
+  business_acceptance_ref: null
+  review_clearance: NOT_RUN
+  verification_gap_accepted: false
+  milestone_acceptance: NOT_REQUESTED
+  acceptance_contract_ref: null
+  verification_matrix_ref: null
+  evidence_manifest_ref: null
+  reconciliation_ref: null
+  design_restoration_ref: null
+  milestone_acceptance_ref: null
+completion:
+  eligibility: NOT_ELIGIBLE
+  derived: true
+  derivation:
+    policy_version: 1.1.0
+    binding_ok: true
+    no_open_blockers: true
+    no_blocking_decisions: true
+    no_blocking_canonicalization: true
+    technical_verified: false
+    design_clear: false
+    business_accepted: false
+    review_clear: false
+    authorization_consumed_or_not_required: true
+    verification_gap_accepted: false
+    milestone_ready_or_accepted: false
+blockers: []
+pending_decisions: []
+canonicalization_pending: []
+legal_actions:
+- ANALYZE
+recent_refs:
+  receipts: []
+  handoffs: []
+authority_mode: EXTERNAL_BINDING
+authorization:
+  status: NONE
+  plan_ref: null
+  decision_ref: null
+  invalidation_reason: null
+content_hash: c0f28e23cb1096d065abc7ab0e899fcb01140c78f62e239484f12490df39abae

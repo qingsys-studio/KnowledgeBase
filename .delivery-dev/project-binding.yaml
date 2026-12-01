@@ -1,0 +1,25 @@
+﻿schema_version: 1.0.0
+binding_id: BINDING-0518688838ad
+binding_version: 0
+active: true
+project:
+  project_id: PROJECT-BOUND
+  project_root: 'E:\01_Work\01_PersonalProjects\024-KnowledgeBase'
+  project_type: external-binding
+  timezone: null
+production_kernel:
+  release_id: delivery-dev-v2.6.2
+  version: 2.6.2
+  manifest_ref: delivery-dev-manifest.json
+  path: 'E:\01_Work\01_PersonalProjects\000-AIWorkTemplate\delivery-dev-release\delivery-dev-v2.6.2\template'
+  content_hash: db749c8112da85ccb6aa1daeb4ee6948551c130a9e56bb072f79a12f21563c4c
+  status: BOUND
+spaces:
+  governance: []
+  business: []
+  artifact: []
+  external_reference: []
+integrity:
+  status: PASS
+  checked_manifest_hash: 0a19b59616806f2e9aa2424fc3032ea39989266a8e1a71286e2d267a10708b4f
+content_hash: 6705318993c0061a0bb41389c5465b6358b63fc4d5e903eb499a16ac8b47d8eb

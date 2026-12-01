@@ -1,0 +1,94 @@
+"""进程内全文检索。超过 10MB 的文件和二进制文件不进入内存。"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from pathlib import Path
+
+from kb.config import MAX_SEARCH_BYTES, TEXT_SUFFIXES
+from kb.workspace import iter_files, looks_binary, read_text, relative_posix
+
+
+@dataclass(frozen=True)
+class SearchHit:
+    path: str
+    line: int
+    snippet: str
+
+    def as_dict(self) -> dict[str, object]:
+        return {"path": self.path, "line": self.line, "snippet": self.snippet}
+
+
+def make_snippet(text: str, start: int, length: int, radius: int = 80) -> str:
+    left = max(0, start - radius)
+    right = min(len(text), start + length + radius)
+    raw = text[left:right]
+    relative = start - left
+    shown = raw[:relative] + "<<" + raw[relative : relative + length] + ">>" + raw[relative + length :]
+    shown = re.sub(r"\s+", " ", shown).strip()
+    prefix = "…" if left > 0 else ""
+    suffix = "…" if right < len(text) else ""
+    return f"{prefix}{shown}{suffix}"
+
+
+def search_library(root: Path, query: str, limit: int = 20) -> dict[str, object]:
+    needle = query.strip()
+    root_resolved = root.resolve()
+    hits: list[SearchHit] = []
+    scanned = 0
+    skipped_large = 0
+    skipped_binary = 0
+    if not needle:
+        return {
+            "query": query,
+            "scanned_files": 0,
+            "skipped_large": 0,
+            "skipped_binary": 0,
+            "count": 0,
+            "hits": [],
+        }
+    folded = needle.casefold()
+    for path in iter_files(root_resolved):
+        if path.suffix.lower() not in TEXT_SUFFIXES:
+            continue
+        try:
+            size = path.stat().st_size
+        except OSError:
+            continue
+        if size > MAX_SEARCH_BYTES:
+            skipped_large += 1
+            continue
+        try:
+            with path.open("rb") as handle:
+                sample = handle.read(8192)
+        except OSError:
+            continue
+        if looks_binary(sample):
+            skipped_binary += 1
+            continue
+        text = read_text(path)
+        if text is None:
+            skipped_binary += 1
+            continue
+        scanned += 1
+        position = text.casefold().find(folded)
+        if position < 0:
+            continue
+        line = text.count("\n", 0, position) + 1
+        hits.append(
+            SearchHit(
+                path=relative_posix(root_resolved, path),
+                line=line,
+                snippet=make_snippet(text, position, len(needle)),
+            )
+        )
+    limited = hits[: max(0, limit)]
+    return {
+        "query": needle,
+        "scanned_files": scanned,
+        "skipped_large": skipped_large,
+        "skipped_binary": skipped_binary,
+        "count": len(hits),
+        "hits": [hit.as_dict() for hit in limited],
+    }

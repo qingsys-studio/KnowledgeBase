@@ -1,0 +1,12 @@
+# DEV only. Knowledge tree is read-only. Do not attach other stacks from this file.
+services:
+  knowledge-base-dev:
+    build: .
+    container_name: knowledge-base-dev
+    ports:
+      - "127.0.0.1:3860:8000"
+    volumes:
+      - E:/02_Personal/02_Knowledge:/knowledge:ro
+    environment:
+      KB_ROOT: /knowledge
+      KB_ALLOW_INDEX_WRITE: "0"
