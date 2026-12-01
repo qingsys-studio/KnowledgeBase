@@ -1,3 +1,26 @@
-﻿# Prod 确认骨架。立项阶段不进入交互确认。
-Write-Host "024-KnowledgeBase 骨架占位：不请求 Prod 确认。"
-exit 1
+﻿function Test-YesAnswer {
+    param(
+        [string]$Answer,
+        [string[]]$LegacyAccepted = @()
+    )
+
+    if ($Answer -eq 'Y') { return $true }
+    foreach ($legacy in $LegacyAccepted) {
+        if ($Answer -eq $legacy) { return $true }
+    }
+    return $false
+}
+
+function Confirm-YesNo {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Prompt
+    )
+
+    $message = $Prompt
+    if (-not $message.EndsWith(' ')) { $message += ' ' }
+    Write-Host $message -NoNewline
+    & "$env:SystemRoot\System32\choice.exe" /C YN /N
+    if ($LASTEXITCODE -eq 1) { return $true }
+    return $false
+}

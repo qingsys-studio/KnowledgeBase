@@ -1,3 +1,17 @@
-﻿# 版本解析骨架。不读取 Release 或 Prod 目录。
-Write-Host "024-KnowledgeBase 骨架占位：不解析发布版本。"
-exit 1
+﻿# 从仓库 VERSION 读取发布号。目录名使用 vX.Y.Z。
+
+function Get-KnowledgeBaseVersion {
+    param([Parameter(Mandatory = $true)][string]$RepoRoot)
+    $path = Join-Path $RepoRoot 'VERSION'
+    if (-not (Test-Path -LiteralPath $path)) { throw 'VERSION 不存在。' }
+    $text = ([IO.File]::ReadAllText($path)).Trim()
+    if ($text -notmatch '^\d+\.\d+\.\d+$') { throw "VERSION 必须是 X.Y.Z。当前：$text" }
+    return $text
+}
+
+function Get-ReleaseDirectoryName {
+    param([Parameter(Mandatory = $true)][string]$Version)
+    $trimmed = $Version.Trim().TrimStart('v', 'V')
+    if ($trimmed -notmatch '^\d+\.\d+\.\d+$') { throw "版本号无效：$Version" }
+    return "v$trimmed"
+}

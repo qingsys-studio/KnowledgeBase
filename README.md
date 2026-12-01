@@ -33,3 +33,15 @@ python -m kb.cli search 关键词
 ```text
 docker compose up -d --build
 ```
+
+开发挂载是只读的，`KB_ALLOW_INDEX_WRITE=0`。
+
+## 发布
+
+DEV、Release、PROD 分开放：
+
+- DEV：`E:\01_Work\01_PersonalProjects\024-KnowledgeBase`
+- Release：`E:\01_Work\03_Release\01_Personal\024-KnowledgeBase\vX.Y.Z`
+- PROD：`E:\01_Work\04_Prod\01_Personal\024-KnowledgeBase`
+
+`01_提交GitHub.bat` 检查工作区。没有 origin 时跳过推送。`02_制作Release.bat` 按 `VERSION` 做源码包。Release 包里的 `scripts\release\runtime\03_发布Prod.bat` 首次会创建 PROD 目录，写入 `current.txt`，并只启动 `knowledge-base-prod`。生产端口是 `127.0.0.1:8093`。生产环境允许重写知识库根目录的 `INDEX.md`。

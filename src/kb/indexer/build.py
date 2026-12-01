@@ -89,12 +89,21 @@ def render_index(root: Path, generated_at: datetime | None = None) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def index_target(root: Path) -> Path:
+    """索引只允许落在知识库根目录的 INDEX.md，不能写进分区目录。"""
+    root_resolved = root.resolve()
+    target = (root_resolved / "INDEX.md").resolve()
+    if target.name != "INDEX.md" or target.parent != root_resolved:
+        raise OSError("索引只允许写入知识库根目录的 INDEX.md")
+    return target
+
+
 def generate_index(root: Path, allow_write: bool | None = None) -> IndexResult:
     """生成索引文本。allow_write 为假时不打开 INDEX.md。"""
     markdown = render_index(root)
     write = allow_index_write() if allow_write is None else allow_write
     if write:
-        target = root / "INDEX.md"
+        target = index_target(root)
         with target.open("w", encoding="utf-8", newline="\n") as handle:
             handle.write(markdown)
     return IndexResult(markdown=markdown, written=bool(write), target="INDEX.md")
