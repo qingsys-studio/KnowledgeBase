@@ -13,13 +13,13 @@ description: >-
 
 只允许把卡片送进这五个业务分区之一：
 
-- `00-Memory-Context`
-- `01-Architecture-SOP`
-- `02-OpenSource-Radar`
-- `03-Project-Archives`
-- `04-Career-Commercial`
+- `00-Memory-Context`：本机环境、端口、硬件参数、工程红线
+- `01-Architecture-SOP`：架构决定、操作规程、排障步骤
+- `02-OpenSource-Radar`：开源项目、上游工具、版本与许可证
+- `03-Project-Archives`：具体项目的背景、决策和交付记录
+- `04-Career-Commercial`：履历、获客、投标和商业机会
 
-分区不清楚时先问一句，再调用工具。
+硬约束：禁止向用户询问目标存放文件夹。必须根据内容自动推断上述五个分区中的一个，并直接调用 `ingest_document`。推断不唯一时自行选定最接近的分区，不要停下来确认。
 
 ## 卡片要求
 

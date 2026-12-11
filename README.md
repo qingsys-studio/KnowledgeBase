@@ -2,6 +2,8 @@
 
 无头知识库服务，版本 `0.1.0`。人类编辑在 Obsidian 中完成。本工程只提供 Python API 与 CLI，不提供 HTML 页面。
 
+架构、MCP 工具、质检门禁、技能和发布排障见根目录 [`TECHNICAL_MANUAL.md`](TECHNICAL_MANUAL.md)。
+
 - 开发地址：`http://127.0.0.1:3860`
 - 知识库挂载：`E:/02_Personal/02_Knowledge` → `/knowledge:ro`
 - 开发环境写开关：`KB_ALLOW_INDEX_WRITE=0`。索引接口只返回 Markdown，不写 `INDEX.md`

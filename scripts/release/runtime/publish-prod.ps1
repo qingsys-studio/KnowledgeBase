@@ -67,6 +67,17 @@ if ($directoryName -ne ('v' + $version)) { Fail 'Release 目录名与版本不�
 
 . (Join-Path $ReleaseRoot 'scripts\release\checksum-manifest.ps1')
 Test-ReleaseChecksumManifest -ReleaseRoot $ReleaseRoot
+foreach ($entry in @(
+        'TECHNICAL_MANUAL.md',
+        'README.md',
+        'USER_START_HERE.md',
+        'skills\kb-recall\SKILL.md',
+        'skills\kb-distill\SKILL.md',
+        'skills\kb-review-queue\SKILL.md'
+    )) {
+    if (-not (Test-Path -LiteralPath (Join-Path $ReleaseRoot $entry))) { Fail "Release 包缺少 $entry。没有修改 Prod。" }
+}
+if (Test-Path -LiteralPath (Join-Path $ReleaseRoot 'mcp.json')) { Fail 'Release 包含有本机 mcp.json。没有修改 Prod。' }
 
 $target = Join-Path $ProdRoot $directoryName
 if (Test-Path -LiteralPath $target) { Fail "Prod 里已经有 $directoryName 目录，不会覆盖。没有切换 current.txt。" }

@@ -57,6 +57,7 @@
 ## 最近 1～3 轮摘要
 
 - `ai-governance/runtime/inbox/receipts/2026-12-11_001_kb-multiformat-closeout.md`
+- `ai-governance/runtime/inbox/receipts/2026-12-11_002_technical-manual-release.md`
 
 ## 当前输入材料
 
@@ -69,7 +70,7 @@
 
 ## 当前真实状态
 
-- state_revision: 2
+- state_revision: 3
 - completion.eligibility: NOT_ELIGIBLE
 - binding integrity: PASS
 

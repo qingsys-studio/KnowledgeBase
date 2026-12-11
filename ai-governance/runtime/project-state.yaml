@@ -1,9 +1,9 @@
 ﻿schema_version: 1.2.0
 project_id: PROJECT-BOUND
-state_revision: 2
+state_revision: 3
 last_writer:
   module_id: dev-task-current
-  source_ref: ai-governance/runtime/inbox/receipts/2026-12-11_001_kb-multiformat-closeout.md
+  source_ref: ai-governance/runtime/inbox/receipts/2026-12-11_002_technical-manual-release.md
 workflow_phase: PLANNING
 binding:
   binding_id: BINDING-0518688838ad
@@ -56,6 +56,7 @@ legal_actions:
 recent_refs:
   receipts:
   - ai-governance/runtime/inbox/receipts/2026-12-11_001_kb-multiformat-closeout.md
+  - ai-governance/runtime/inbox/receipts/2026-12-11_002_technical-manual-release.md
   handoffs: []
 authority_mode: EXTERNAL_BINDING
 authorization:
@@ -63,4 +64,4 @@ authorization:
   plan_ref: null
   decision_ref: null
   invalidation_reason: null
-content_hash: de8abd464d166a3491eb2503363207642a9e8020190f494e6a6c2f0b296ca063
+content_hash: bceacf60239a10c143e69d9705fcbac0dd7fafbe9ebda639889782dc943c7a78

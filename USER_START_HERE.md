@@ -3,6 +3,8 @@
 > **delivery-dev v2.6.2 / governance template v2.6** · External Production Kernel Binding
 >
 > 这是项目根的人类首次入口，不是 Agent 执行入口，也不构成授权。
+>
+> 知识库架构、MCP、质检和发布说明见根目录 [`TECHNICAL_MANUAL.md`](TECHNICAL_MANUAL.md)。该文件不构成授权。
 
 ## 1. 项目治理模型
 

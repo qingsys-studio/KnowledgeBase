@@ -72,7 +72,8 @@ Say "目录名：$directoryName"
 Say "分支：$branch"
 Say "Git 修订：$head"
 Say "目标目录：$target"
-Say '打包会排除 .git、.venv、__pycache__、.pytest_cache、.env，以及 DEV 专用的 docker-compose.yml。'
+Say '打包会排除 .git、.venv、__pycache__、.pytest_cache、.env、根目录 mcp.json，以及 DEV 专用的 docker-compose.yml。'
+Say '发布包必须包含 TECHNICAL_MANUAL.md、README.md、USER_START_HERE.md 和 skills/。'
 
 $releaseOk = $false
 if (-not $NonInteractive) { $releaseOk = Confirm-YesNo -Prompt 'YES-RELEASE (Y/N):' }
@@ -103,12 +104,19 @@ if ([string]$manifest.version -ne $Version -or [string]$manifest.gitRevision -ne
     Fail 'Manifest 与当前版本或 Git 修订不一致。'
 }
 foreach ($entry in @(
+        'TECHNICAL_MANUAL.md',
+        'README.md',
+        'USER_START_HERE.md',
+        'skills\kb-recall\SKILL.md',
+        'skills\kb-distill\SKILL.md',
+        'skills\kb-review-queue\SKILL.md',
         'scripts\release\runtime\03_发布Prod.bat',
         'scripts\release\runtime\publish-prod.ps1',
         'SHA256SUMS'
     )) {
     if (-not (Test-Path -LiteralPath (Join-Path $target $entry))) { Fail "发布包缺少 $entry" }
 }
+if (Test-Path -LiteralPath (Join-Path $target 'mcp.json')) { Fail '发布包含有本机 mcp.json。' }
 Say "正式 Release 已完成：$target"
 Say "版本 $Version ，修订 $head 。没有部署 Prod。"
 exit 0

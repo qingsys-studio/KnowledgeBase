@@ -1,6 +1,7 @@
 ﻿# 024-KnowledgeBase 源码发布包。
 # 输出：E:\01_Work\03_Release\01_Personal\024-KnowledgeBase\vX.Y.Z
-# 排除 .git、.venv、__pycache__、.pytest_cache、.env 和 DEV 的 docker-compose.yml。
+# 排除 .git、.venv、__pycache__、.pytest_cache、.env、根目录 mcp.json 和 DEV 的 docker-compose.yml。
+# 源码包必须包含 TECHNICAL_MANUAL.md、README.md、USER_START_HERE.md 和 skills/。
 
 param(
     [Parameter(Mandatory = $true)]
@@ -33,16 +34,23 @@ if ($LASTEXITCODE -ne 0 -or $dirty.Count -gt 0) {
 $releaseRoot = Join-Path $OutputRoot $directoryName
 if (Test-Path -LiteralPath $releaseRoot) { Fail "Release directory already exists and will not be overwritten: $releaseRoot" }
 
-foreach ($rel in @(
-        'Dockerfile',
-        'requirements.txt',
-        'src\kb\api\app.py',
-        'src\kb\indexer\build.py',
-        'scripts\release\runtime\03_发布Prod.bat',
-        'scripts\release\runtime\publish-prod.ps1',
-        'scripts\release\runtime\confirm-yn.ps1',
-        'scripts\release\checksum-manifest.ps1'
-    )) {
+$deliveryDocs = @(
+    'TECHNICAL_MANUAL.md',
+    'README.md',
+    'USER_START_HERE.md',
+    'skills\kb-recall\SKILL.md',
+    'skills\kb-distill\SKILL.md',
+    'skills\kb-review-queue\SKILL.md',
+    'Dockerfile',
+    'requirements.txt',
+    'src\kb\api\app.py',
+    'src\kb\indexer\build.py',
+    'scripts\release\runtime\03_发布Prod.bat',
+    'scripts\release\runtime\publish-prod.ps1',
+    'scripts\release\runtime\confirm-yn.ps1',
+    'scripts\release\checksum-manifest.ps1'
+)
+foreach ($rel in $deliveryDocs) {
     if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot $rel))) { Fail "Missing required file: $rel" }
 }
 
@@ -60,6 +68,12 @@ try {
             $_.Name -eq '__pycache__' -or $_.Name -eq '.pytest_cache' -or $_.Name -eq 'docker-compose.yml'
         })
     if ($forbidden.Count -gt 0) { throw 'Package contains a forbidden DEV, secret, or cache path' }
+    $packedMcp = Join-Path $stage 'mcp.json'
+    if (Test-Path -LiteralPath $packedMcp) { Remove-Item -LiteralPath $packedMcp -Force }
+    if (Test-Path -LiteralPath $packedMcp) { throw 'Root mcp.json is still in the package' }
+    foreach ($rel in $deliveryDocs) {
+        if (-not (Test-Path -LiteralPath (Join-Path $stage $rel))) { throw "Package missing delivery file: $rel" }
+    }
 
     $utf8 = New-Object Text.UTF8Encoding $false
     $manifest = [ordered]@{
@@ -70,7 +84,8 @@ try {
         releaseStatus = 'official'
         builtAt = [DateTime]::UtcNow.ToString('o')
         packageKind = 'source'
-        excluded = @('.git', '.venv', '__pycache__', '.pytest_cache', '.env', 'docker-compose.yml')
+        excluded = @('.git', '.venv', '__pycache__', '.pytest_cache', '.env', 'docker-compose.yml', 'mcp.json')
+        deliveryDocs = @($deliveryDocs)
         prodRoot = 'E:\01_Work\04_Prod\01_Personal\024-KnowledgeBase'
         prodPort = 8093
         indexWrite = 'INDEX.md only'
