@@ -11,3 +11,6 @@ build/
 .env
 .env.*
 !.env.example
+
+# 本机全局 MCP 配置，含绝对路径。C:\Users\the_z\.cursor\mcp.json 指向此文件。
+/mcp.json
