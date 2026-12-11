@@ -34,6 +34,9 @@ def test_frontmatter_links_and_exemptions(tmp_path: Path) -> None:
     )
     _write(tmp_path / "90-Legacy-Reading" / "legacy.md", "# 旧文\n见 [缺失](missing.md)\n")
     _write(tmp_path / "_templates" / "memory-note.md", "# 模板\n")
+    _write(tmp_path / "00-Inbox" / "buffer.md", "# 收件箱没有元数据\n")
+    _write(tmp_path / "_Quarantine" / "held.md", "# 隔离区没有元数据\n")
+    _write(tmp_path / "_Archive" / "cold.md", "# 归档区没有元数据\n")
 
     report = lint_library(tmp_path)
     by_path: dict[str, list[str]] = {}
@@ -47,5 +50,8 @@ def test_frontmatter_links_and_exemptions(tmp_path: Path) -> None:
     assert by_path["02-OpenSource-Radar/dated.md"] == ["updated_not_iso_date"]
     assert by_path["90-Legacy-Reading/legacy.md"] == ["broken_link"]
     assert "_templates/memory-note.md" not in by_path
+    assert "00-Inbox/buffer.md" not in by_path
+    assert "_Quarantine/held.md" not in by_path
+    assert "_Archive/cold.md" not in by_path
     assert report.errors
     assert report.warnings

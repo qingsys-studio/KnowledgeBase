@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from kb.config import PARTITIONS, TEXT_SUFFIXES, allow_index_write
+from kb.config import INDEX_EXCLUDED, PARTITIONS, TEXT_SUFFIXES, allow_index_write
 from kb.frontmatter import split_frontmatter
 from kb.workspace import iter_files, read_text_head, relative_posix
 
@@ -51,6 +51,8 @@ def collect_documents(root: Path) -> dict[str, list[IndexDocument]]:
         if relative == "INDEX.md":
             continue
         zone = relative.split("/", 1)[0] if "/" in relative else "根目录"
+        if zone in INDEX_EXCLUDED:
+            continue
         if zone not in grouped:
             grouped.setdefault("其他", [])
             zone = "其他"
@@ -68,7 +70,7 @@ def render_index(root: Path, generated_at: datetime | None = None) -> str:
         "# 知识库索引",
         "",
         f"- 生成时间：{moment.isoformat(timespec='seconds')}",
-        "- 范围：`00-Memory-Context` 至 `_templates` 的 Markdown / 文本标题",
+        "- 范围：`00-Inbox`、五个业务分区、`90-Legacy-Reading` 与 `_templates`；不含 `_Quarantine` 与 `_Archive`",
         "- 本文件由 024-KnowledgeBase 生成，不修改笔记正文",
         "",
     ]

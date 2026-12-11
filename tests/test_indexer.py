@@ -42,6 +42,22 @@ def test_index_writes_only_when_enabled(tmp_path: Path, monkeypatch) -> None:
     assert "规程" in result.markdown
 
 
+def test_index_registers_inbox_and_skips_holding_zones(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("KB_ALLOW_INDEX_WRITE", "0")
+    _write(tmp_path / "00-Inbox" / "later.md", "---\ntitle: 待分拣\n---\n# 待分拣\n")
+    _write(tmp_path / "_Quarantine" / "Q1.md", "---\ntitle: 隔离稿\n---\n# 隔离\n")
+    _write(tmp_path / "_Archive" / "old.md", "---\ntitle: 冷备\n---\n# 冷备\n")
+
+    result = generate_index(tmp_path)
+
+    assert "00-Inbox/later.md" in result.markdown
+    assert "待分拣" in result.markdown
+    assert "_Quarantine/Q1.md" not in result.markdown
+    assert "隔离稿" not in result.markdown
+    assert "_Archive/old.md" not in result.markdown
+    assert "冷备" not in result.markdown
+
+
 def test_cli_index_respects_write_switch(tmp_path: Path, monkeypatch, capsys) -> None:
     monkeypatch.setenv("KB_ROOT", str(tmp_path))
     monkeypatch.setenv("KB_ALLOW_INDEX_WRITE", "0")

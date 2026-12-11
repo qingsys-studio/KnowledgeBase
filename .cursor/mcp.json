@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "qingsys-kb": {
+      "command": "E:\\01_Work\\01_PersonalProjects\\024-KnowledgeBase\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "kb.mcp.server"],
+      "env": {
+        "KB_ROOT": "E:\\02_Personal\\02_Knowledge",
+        "KB_ALLOW_INDEX_WRITE": "1",
+        "PYTHONPATH": "E:\\01_Work\\01_PersonalProjects\\024-KnowledgeBase\\src"
+      }
+    }
+  }
+}

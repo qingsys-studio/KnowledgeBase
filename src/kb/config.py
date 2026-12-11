@@ -5,18 +5,23 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-PARTITIONS: tuple[str, ...] = (
+INBOX_PARTITION = "00-Inbox"
+BUSINESS_PARTITIONS: tuple[str, ...] = (
     "00-Memory-Context",
     "01-Architecture-SOP",
     "02-OpenSource-Radar",
     "03-Project-Archives",
     "04-Career-Commercial",
-    "90-Legacy-Reading",
-    "_templates",
 )
+LEGACY_PARTITIONS: tuple[str, ...] = ("90-Legacy-Reading", "_templates")
+PARTITIONS: tuple[str, ...] = (INBOX_PARTITION, *BUSINESS_PARTITIONS, *LEGACY_PARTITIONS)
 
-FRONTMATTER_PARTITIONS = frozenset(PARTITIONS[:5])
-FRONTMATTER_EXEMPT = frozenset({"90-Legacy-Reading", "_templates"})
+QUARANTINE_PARTITION = "_Quarantine"
+ARCHIVE_PARTITION = "_Archive"
+INDEX_EXCLUDED = frozenset({QUARANTINE_PARTITION, ARCHIVE_PARTITION})
+
+FRONTMATTER_PARTITIONS = frozenset(BUSINESS_PARTITIONS)
+FRONTMATTER_EXEMPT = frozenset({*LEGACY_PARTITIONS, *INDEX_EXCLUDED})
 FRONTMATTER_FIELDS = ("title", "category", "status", "updated", "tags")
 
 MEMORY_DIR = "00-Memory-Context"
