@@ -13,10 +13,10 @@
 - milestone: null
 - mg: null
 - mod: null
-- fp: null
+- fp: FP-KB-SKILL-CN-TRIGGER v1
 - gate: null
 - adjustment: null
-- authorization.status: NONE
+- authorization.status: CONSUMED
 - technical_verification: NOT_RUN
 - design_acceptance: NOT_RUN
 - business_acceptance: NOT_REQUESTED
@@ -47,7 +47,7 @@
 ## 当前执行任务摘要
 
 - gate: null
-- authorization.status: NONE
+- authorization.status: CONSUMED
 - workflow_phase: PLANNING
 
 ## 最近 Agent 接手状态
@@ -56,8 +56,9 @@
 
 ## 最近 1～3 轮摘要
 
-- `ai-governance/runtime/inbox/receipts/2026-12-11_001_kb-multiformat-closeout.md`
+- `ai-governance/runtime/inbox/receipts/2026-12-11_003_kb-skill-cn-trigger.md`
 - `ai-governance/runtime/inbox/receipts/2026-12-11_002_technical-manual-release.md`
+- `ai-governance/runtime/inbox/receipts/2026-12-11_001_kb-multiformat-closeout.md`
 
 ## 当前输入材料
 
@@ -70,7 +71,7 @@
 
 ## 当前真实状态
 
-- state_revision: 3
+- state_revision: 4
 - completion.eligibility: NOT_ELIGIBLE
 - binding integrity: PASS
 

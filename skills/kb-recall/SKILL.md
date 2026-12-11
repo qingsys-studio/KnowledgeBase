@@ -2,6 +2,7 @@
 name: kb-recall
 description: >-
   当用户询问历史项目架构、私有业务规范、硬件性能参数或过往疑难排障经验时自动激活。
+  用户说「查知识库」「从知识库查询」「检索知识库」「知识库里有没有」时同样启用。
   先用 qingsys-kb 的 search_knowledge 检索 INDEX.md 所覆盖的笔记，再用 read_knowledge 读取匹配全文。
 ---
 

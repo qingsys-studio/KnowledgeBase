@@ -1,9 +1,9 @@
-﻿schema_version: 1.2.0
+schema_version: 1.2.0
 project_id: PROJECT-BOUND
-state_revision: 3
+state_revision: 4
 last_writer:
   module_id: dev-task-current
-  source_ref: ai-governance/runtime/inbox/receipts/2026-12-11_002_technical-manual-release.md
+  source_ref: ai-governance/runtime/inbox/receipts/2026-12-11_003_kb-skill-cn-trigger.md
 workflow_phase: PLANNING
 binding:
   binding_id: BINDING-0518688838ad
@@ -14,7 +14,10 @@ current_anchor:
   milestone: null
   mg: null
   mod: null
-  fp: null
+  fp:
+    artifact_id: FP-KB-SKILL-CN-TRIGGER
+    version: v1
+    content_hash: e2736d3281d127777331c02bf754dd2b24097c8cac314f865456854334a9b1f8
   gate: null
   adjustment: null
   requirement_change: null
@@ -55,13 +58,14 @@ legal_actions:
 - ANALYZE
 recent_refs:
   receipts:
-  - ai-governance/runtime/inbox/receipts/2026-12-11_001_kb-multiformat-closeout.md
+  - ai-governance/runtime/inbox/receipts/2026-12-11_003_kb-skill-cn-trigger.md
   - ai-governance/runtime/inbox/receipts/2026-12-11_002_technical-manual-release.md
+  - ai-governance/runtime/inbox/receipts/2026-12-11_001_kb-multiformat-closeout.md
   handoffs: []
 authority_mode: EXTERNAL_BINDING
 authorization:
-  status: NONE
+  status: CONSUMED
   plan_ref: null
-  decision_ref: null
+  decision_ref: "【授权执行】按阶段 A/B 所列范围执行；未列事项不做。"
   invalidation_reason: null
-content_hash: bceacf60239a10c143e69d9705fcbac0dd7fafbe9ebda639889782dc943c7a78
+content_hash: 2bf5a3a2ef7fadeab7736e0aab7334877ee094e607775c7ea4d0a30581608180

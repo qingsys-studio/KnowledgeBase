@@ -3,6 +3,8 @@ name: kb-distill
 description: >-
   把当前对话复盘提炼成一张知识卡片，并调用 qingsys-kb 的 ingest_document 入库。
   在用户要求沉淀、复盘、写入知识库、提炼笔记或生成知识卡片时使用。
+  用户说「更新进知识库」「存入知识库」「沉淀到知识库」「写入知识库」「提取本次工作进知识库」时同样启用。
+  必须通过 qingsys-kb 的 ingest_document 入库，严禁直接写文件绕过质检。
 ---
 
 # 知识库复盘提炼
