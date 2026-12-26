@@ -34,3 +34,19 @@ def test_search_skips_files_over_10mb_and_binary(tmp_path: Path) -> None:
     assert binary["skipped_binary"] == 1
     assert binary["count"] == 1
     assert binary["hits"][0]["path"] == "ok.txt"
+
+
+def test_search_excludes_archive_by_default(tmp_path: Path) -> None:
+    archive = tmp_path / "99-archive"
+    archive.mkdir()
+    (archive / "old.md").write_text("ARCHIVE-NEEDLE hidden", encoding="utf-8")
+    daily = tmp_path / "01-confirmed"
+    daily.mkdir()
+    (daily / "now.md").write_text("ARCHIVE-NEEDLE visible", encoding="utf-8")
+
+    hidden = search_library(tmp_path, "ARCHIVE-NEEDLE")
+    shown = search_library(tmp_path, "ARCHIVE-NEEDLE", include_archive=True)
+
+    assert hidden["count"] == 1
+    assert hidden["hits"][0]["path"] == "01-confirmed/now.md"
+    assert shown["count"] == 2

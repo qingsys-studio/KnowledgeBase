@@ -1,45 +1,17 @@
-﻿# 把 00-Inbox 中修改时间超过指定天数的文件移入 _Archive。
-# 默认知识库根目录来自 KB_ROOT，否则使用本机笔记库。
+﻿# 收件箱按天自动归档已退役。默认只提示，不移动任何文件。
 [CmdletBinding()]
 param(
     [string]$KbRoot = $(if ($env:KB_ROOT) { $env:KB_ROOT } else { 'E:\02_Personal\02_Knowledge' }),
-    [int]$Days = 14
+    [int]$Days = 14,
+    [switch]$ConfirmArchive
 )
 
 $ErrorActionPreference = 'Stop'
-$inbox = Join-Path $KbRoot '00-Inbox'
-$archive = Join-Path $KbRoot '_Archive'
-
-if (-not (Test-Path -LiteralPath $inbox)) {
-    Write-Host "收件箱不存在，跳过: $inbox"
-    exit 0
+Write-Host "已退役，不再按 14 天自动搬家。"
+Write-Host "知识库根目录: $KbRoot"
+Write-Host "Days=$Days 仅保留兼容参数，默认不会移动文件。"
+if ($ConfirmArchive) {
+    Write-Host "即使传入 -ConfirmArchive，本脚本也不再自动归档。归档须由人工确认后手工移动到 99-archive/。"
 }
-
-New-Item -ItemType Directory -Force -Path $archive | Out-Null
-$cutoff = (Get-Date).AddDays(-1 * $Days)
-$moved = 0
-
-Get-ChildItem -LiteralPath $inbox -Recurse -File -Force | ForEach-Object {
-    if ($_.LastWriteTime -ge $cutoff) {
-        return
-    }
-    if ($_.Name -eq 'README.md') {
-        return
-    }
-    $relative = $_.FullName.Substring($inbox.Length).TrimStart('\', '/')
-    $destination = Join-Path $archive $relative
-    $destinationDir = Split-Path -Parent $destination
-    if ($destinationDir) {
-        New-Item -ItemType Directory -Force -Path $destinationDir | Out-Null
-    }
-    if (Test-Path -LiteralPath $destination) {
-        $stamp = Get-Date -Format 'yyyyMMddHHmmss'
-        $destination = Join-Path $destinationDir ($_.BaseName + "-archived-$stamp" + $_.Extension)
-    }
-    Move-Item -LiteralPath $_.FullName -Destination $destination
-    Write-Host "archived $relative"
-    $script:moved++
-}
-
-Write-Host "moved $moved"
+Write-Host "moved 0"
 exit 0

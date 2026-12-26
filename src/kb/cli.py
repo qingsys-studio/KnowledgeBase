@@ -15,7 +15,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kb", description="024-KnowledgeBase 无头工具")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("index", help="生成 INDEX.md；写开关关闭时只输出文本")
-    commands.add_parser("lint", help="检查 Frontmatter 与相对链接")
+    commands.add_parser("lint", help="检查轻量头 updated/state/review 与相对链接")
     search = commands.add_parser("search", help="在内存中检索 Markdown 与文本")
     search.add_argument("query")
     search.add_argument("--limit", type=int, default=20)

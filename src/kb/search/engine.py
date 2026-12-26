@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from kb.config import MAX_SEARCH_BYTES, TEXT_SUFFIXES
+from kb.config import DAILY_PARTITIONS, MAX_SEARCH_BYTES, SEARCH_DEFAULT_EXCLUDED, TEXT_SUFFIXES
 from kb.workspace import iter_files, looks_binary, read_text, relative_posix
 
 
@@ -32,7 +32,21 @@ def make_snippet(text: str, start: int, length: int, radius: int = 80) -> str:
     return f"{prefix}{shown}{suffix}"
 
 
-def search_library(root: Path, query: str, limit: int = 20) -> dict[str, object]:
+def _zone_rank(path: str) -> int:
+    zone = path.split("/", 1)[0] if "/" in path else ""
+    if zone in DAILY_PARTITIONS:
+        return DAILY_PARTITIONS.index(zone)
+    if zone == "99-archive":
+        return 90
+    return 50
+
+
+def search_library(
+    root: Path,
+    query: str,
+    limit: int = 20,
+    include_archive: bool = False,
+) -> dict[str, object]:
     needle = query.strip()
     root_resolved = root.resolve()
     hits: list[SearchHit] = []
@@ -51,6 +65,10 @@ def search_library(root: Path, query: str, limit: int = 20) -> dict[str, object]
     folded = needle.casefold()
     for path in iter_files(root_resolved):
         if path.suffix.lower() not in TEXT_SUFFIXES:
+            continue
+        relative = relative_posix(root_resolved, path)
+        zone = relative.split("/", 1)[0] if "/" in relative else ""
+        if not include_archive and zone in SEARCH_DEFAULT_EXCLUDED:
             continue
         try:
             size = path.stat().st_size
@@ -78,11 +96,12 @@ def search_library(root: Path, query: str, limit: int = 20) -> dict[str, object]
         line = text.count("\n", 0, position) + 1
         hits.append(
             SearchHit(
-                path=relative_posix(root_resolved, path),
+                path=relative,
                 line=line,
                 snippet=make_snippet(text, position, len(needle)),
             )
         )
+    hits.sort(key=lambda item: (_zone_rank(item.path), item.path, item.line))
     limited = hits[: max(0, limit)]
     return {
         "query": needle,

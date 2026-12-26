@@ -10,12 +10,8 @@ from fastapi.testclient import TestClient
 from kb.api.app import app, resolve_note_path
 
 FRONTMATTER = """---
-title: 合格笔记
-category: note
-status: active
 updated: 2026-12-01
-tags:
-  - demo
+state: settled
 ---
 """
 
@@ -32,11 +28,11 @@ def kb_root(tmp_path: Path, monkeypatch) -> Path:
     root.mkdir()
     monkeypatch.setenv("KB_ROOT", str(root))
     monkeypatch.setenv("KB_ALLOW_INDEX_WRITE", "0")
-    _write(root / "00-Memory-Context" / "local-infra-topology.md", "topology-v1\n")
-    _write(root / "00-Memory-Context" / "port-registry.md", "ports-v1\n")
-    _write(root / "00-Memory-Context" / "engineering-redlines.md", "redlines-v1\n")
+    _write(root / "01-confirmed" / "local-infra-topology.md", "topology-v1\n")
+    _write(root / "01-confirmed" / "port-registry.md", "ports-v1\n")
+    _write(root / "01-confirmed" / "engineering-redlines.md", "redlines-v1\n")
     _write(
-        root / "01-Architecture-SOP" / "guide.md",
+        root / "01-confirmed" / "guide.md",
         FRONTMATTER + "\n监听 127.0.0.1。\n见 [缺失](missing.md)\n",
     )
     _write(root / "notes" / "hello.md", "笔记正文\n")
@@ -56,7 +52,7 @@ def test_six_endpoints(kb_root: Path) -> None:
     indexed = client.post("/api/index")
     assert indexed.status_code == 200
     assert indexed.json()["written"] is False
-    assert "00-Memory-Context" in indexed.json()["markdown"]
+    assert "01-confirmed" in indexed.json()["markdown"]
     assert not (kb_root / "INDEX.md").exists()
 
     linted = client.get("/api/lint")
@@ -69,7 +65,7 @@ def test_six_endpoints(kb_root: Path) -> None:
     found = client.get("/api/search", params={"q": "127.0.0.1"})
     assert found.status_code == 200
     assert found.json()["count"] == 1
-    assert found.json()["hits"][0]["path"] == "01-Architecture-SOP/guide.md"
+    assert found.json()["hits"][0]["path"] == "01-confirmed/guide.md"
 
     note = client.get("/api/notes/notes/hello.md")
     assert note.status_code == 200
@@ -88,6 +84,7 @@ def test_six_endpoints(kb_root: Path) -> None:
         assert item["exists"] is True
         assert item["sha256"] == hashlib.sha256(raw).hexdigest()
         assert item["content"] == raw.decode("utf-8")
+        assert item["relative_path"].startswith("01-confirmed/")
 
 
 def test_path_traversal_is_rejected(kb_root: Path) -> None:

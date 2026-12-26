@@ -3,7 +3,8 @@ name: kb-recall
 description: >-
   当用户询问历史项目架构、私有业务规范、硬件性能参数或过往疑难排障经验时自动激活。
   用户说「查知识库」「从知识库查询」「检索知识库」「知识库里有没有」时同样启用。
-  先用 qingsys-kb 的 search_knowledge 检索 INDEX.md 所覆盖的笔记，再用 read_knowledge 读取匹配全文。
+  先用 qingsys-kb 的 search_knowledge 检索，再用 read_knowledge 读取匹配全文。
+  回答按 01-confirmed、02-ideas、03-clips 的权威顺序组织。
 ---
 
 # 知识库自动检索
@@ -21,9 +22,27 @@ description: >-
 
 ## 步骤
 
-1. 从问题里抽出检索词，调用 `search_knowledge`。
-2. 若结果指向全局索引，或需要先看目录，调用 `read_knowledge`，`path` 传 `INDEX.md`。
-3. 对最相关的 1 到 3 条命中，再调用 `read_knowledge` 读取完整笔记。
-4. 回答时标明笔记相对路径。库里没有对应笔记时直接说明未命中，不要编造架构、参数或排障结论。
+1. 从问题里抽出检索词，调用 `search_knowledge`。默认结果不含 `99-archive/`。
+2. 若需要先看目录，调用 `read_knowledge`，`path` 传 `INDEX.md`。
+3. 对最相关的命中，再调用 `read_knowledge` 读取完整笔记。
+4. 回答时按权威顺序组织，并标明相对路径：
+   - 先给 `01-confirmed/`，当作已确认事实
+   - 再列 `02-ideas/`，标明未定案
+   - 最后补 `03-clips/`，标明外部参考；`state: settled` 只表示已归类留存，不是个人定论
+5. 指出互相矛盾或可能过期的条目，并给出建议。库里没有对应笔记时直接说明未命中，不要编造。
 
-隔离区 `_Quarantine` 和归档区 `_Archive` 不在检索结果里。未达标草稿不能当作已确认规范。
+## 顺带提醒
+
+每次检索顺扫 `INDEX.md`，最多带出 0 到 2 条：
+
+- `review` 小于等于今天的 `open` 条目
+- 或 `updated` 超过 14 到 30 天仍为 `open` 的条目
+
+没有到期项就不要硬凑提醒。
+
+## 边界
+
+- 只建议，不擅自覆盖定论、改状态或归档。
+- AI 分析不混改用户原始记录。
+- 采集材料不能写成定论。
+- `99-archive/` 默认不进日常检索；用户明确要查归档时再用 `read_knowledge` 按路径读取。

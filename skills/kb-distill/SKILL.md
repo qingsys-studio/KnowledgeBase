@@ -1,61 +1,78 @@
 ---
 name: kb-distill
 description: >-
-  把当前对话复盘提炼成一张知识卡片，并调用 qingsys-kb 的 ingest_document 入库。
+  把当前对话复盘写入外置记忆库，并调用 qingsys-kb 的 ingest_document 入库。
   在用户要求沉淀、复盘、写入知识库、提炼笔记或生成知识卡片时使用。
   用户说「更新进知识库」「存入知识库」「沉淀到知识库」「写入知识库」「提取本次工作进知识库」时同样启用。
-  必须通过 qingsys-kb 的 ingest_document 入库，严禁直接写文件绕过质检。
+  必须通过 qingsys-kb 的 ingest_document 入库。写入前先查 INDEX.md，同主题优先合并更新。
 ---
 
-# 知识库复盘提炼
+# 知识库复盘写入
 
 使用项目 MCP `qingsys-kb`。笔记库是 `E:\02_Personal\02_Knowledge`。不要新建 `CATALOG.md`，不要创建下划线分区。
 
 ## 分区
 
-只允许把卡片送进这五个业务分区之一：
+只允许写入这三个日常分区之一：
 
-- `00-Memory-Context`：本机环境、端口、硬件参数、工程红线
-- `01-Architecture-SOP`：架构决定、操作规程、排障步骤
-- `02-OpenSource-Radar`：开源项目、上游工具、版本与许可证
-- `03-Project-Archives`：具体项目的背景、决策和交付记录
-- `04-Career-Commercial`：履历、获客、投标和商业机会
+- `01-confirmed`：已确认事实、踩坑结论、拍板决策、长期个人背景与体系档案
+- `02-ideas`：灵感、产品或游戏设计草稿、待验证猜测
+- `03-clips`：外部文章、调研资料、开源线索、客户需求或估算资料
 
-硬约束：禁止向用户询问目标存放文件夹。必须根据内容自动推断上述五个分区中的一个，并直接调用 `ingest_document`。推断不唯一时自行选定最接近的分区，不要停下来确认。
+硬约束：禁止向用户询问目标存放文件夹。必须根据内容自动推断上述三个分区中的一个，并直接调用 `ingest_document`。推断不唯一时自行选定最接近的分区，不要停下来确认。
 
-## 卡片要求
+`03-clips` 的 `state: settled` 只表示已归类留存，不代表个人定论。
 
-正文使用这五项 Frontmatter：`title`、`category`、`status`、`updated`、`tags`。`updated` 写成 `YYYY-MM-DD`。`tags` 是字符串列表，至少 2 个。
+## 轻量头
 
-正文至少包含：
+正文头部只保留：
 
-- 一个二级标题 `##`
-- 一句加粗的核心结论
-- 版本号、报错名或根因、路径或命令
-- 适用条件或验证方式
-- 净汉字 80 到 4000，去掉代码块和 URL 之后计算
+```yaml
+---
+updated: YYYY-MM-DD
+state: open | settled | parked | done
+review: YYYY-MM-DD
+---
+```
 
-不要写套话，例如「在当今快速发展的时代」「综上所述」「赋能」「抓手」「闭环」。
+- `02-ideas/` 默认 `state: open`
+- 新建想法时，用户未提时间则 `review = 今天 + 14 天`
+- 用户提到明确或相对时间，则换算为 `YYYY-MM-DD`
+- 更新已有想法时：提了新时间就覆盖；未提且原日期未过期则保留；已过期则顺延为 `今天 + 14 天`
+- 状态转为 `settled` / `parked` / `done` 时清空或忽略 `review`
+- `01-confirmed/` 与 `03-clips/` 默认不挂 `review`，除非用户明确要求回看
 
-手写 Markdown 会补全缺失的 `category`、`status`、`updated`。`title` 和 `tags` 仍要由卡片自己带上。
+不再要求五字段 YAML、字数上下限或分数门槛。
 
-本地 `.docx`、`.xlsx`、`.pdf` 会先转成 Markdown，再自动补齐缺失的 `title`、`category`、`status`、`updated`、`tags`，然后走同一套质检。
+本地 `.docx`、`.xlsx`、`.pdf` 可把路径传给 `file_path`。
 
-## 调用
+## 写入步骤
 
-调用 `ingest_document`：
+1. 先 `read_knowledge` 读取 `INDEX.md`，再按主题 `search_knowledge`。
+2. 若已有同主题文件：
+   - 定论：覆盖顶部结论，底部保留变更记录
+   - 想法：按日期追加
+   - 采集：另存或挂上来源
+3. 没有同主题文件时，调用 `ingest_document`：
+   - `category`：上面三个分区名之一
+   - `raw_markdown`：完整 Markdown
+   - `file_path`：用户给出的本地文件
+4. 若返回 `MERGE_CANDIDATE`，读取 `duplicate_of` 后合并更新，不要另起重复稿。
+5. 旧分区名会被拒绝。不要写入已撤销目录。
 
-- `category`：上面五个分区名之一
-- `raw_markdown`：对话里已经写好的完整 Markdown
-- `file_path`：用户给出的本地文件。接受 `.md`、`.docx`、`.xlsx`、`.pdf`
+## 落盘反馈
 
-用户直接丢来文件路径时，只传 `file_path`，不要把二进制内容贴进 `raw_markdown`。
+写入后用 3 到 5 行回复：
 
-按返回状态回复：
+- 写入或合并后的路径
+- 关联或冲突的已有条目
+- 盲点或风险
+- 是否确认复查时间
 
-- `ACCEPTED`：说明分数、写入路径，并说明 `INDEX.md` 已刷新。
-- `PENDING_REVIEW`：说明队列 ID、分数和缺陷摘要。明确告诉用户卡片在 `_Quarantine`，还没有进入业务分区。
-- `DUPLICATE`：给出 `duplicate_of` 路径，停止新建。
-- `ERROR`：转述 `error`，不要改写隔离区或业务分区。
+同时顺扫 `INDEX.md`，最多带出 0 到 2 条到期或长期未动的 `open` 条目。
 
-入库后如需引用原文，用 `read_knowledge`。查找已有笔记时先 `search_knowledge`，再按路径读取。全局索引的路径是 `INDEX.md`。
+## 边界
+
+- 只建议，不擅自覆盖定论、改状态或归档。
+- AI 分析不混改用户原始记录。
+- 不把 `03-clips` 写成定论。

@@ -2,12 +2,14 @@
 
 无头知识库服务，版本 `0.1.0`。人类编辑在 Obsidian 中完成。本工程只提供 Python API 与 CLI，不提供 HTML 页面。
 
-架构、MCP 工具、质检门禁、技能和发布排障见根目录 [`TECHNICAL_MANUAL.md`](TECHNICAL_MANUAL.md)。
+架构、MCP 工具、轻量头、技能和发布排障见根目录 [`TECHNICAL_MANUAL.md`](TECHNICAL_MANUAL.md)。
 
 - 开发地址：`http://127.0.0.1:3860`
 - 知识库挂载：`E:/02_Personal/02_Knowledge` → `/knowledge:ro`
 - 开发环境写开关：`KB_ALLOW_INDEX_WRITE=0`。索引接口只返回 Markdown，不写 `INDEX.md`
 - 治理内核：外置绑定，见 `.delivery-dev/project-binding.yaml`
+
+数据仓按四个目录组织：`01-confirmed/`、`02-ideas/`、`03-clips/`、`99-archive/`。根目录保留 `INDEX.md`。
 
 ## 接口
 
@@ -17,6 +19,8 @@
 - `GET /api/search?q=`
 - `GET /api/notes/{note_path}`
 - `GET /api/memory-context`
+
+`GET /api/memory-context` 读取 `01-confirmed/` 下的 `local-infra-topology.md`、`port-registry.md`、`engineering-redlines.md`。
 
 ## 命令
 

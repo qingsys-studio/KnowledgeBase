@@ -5,31 +5,59 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-INBOX_PARTITION = "00-Inbox"
-BUSINESS_PARTITIONS: tuple[str, ...] = (
-    "00-Memory-Context",
-    "01-Architecture-SOP",
-    "02-OpenSource-Radar",
-    "03-Project-Archives",
-    "04-Career-Commercial",
+CONFIRMED_PARTITION = "01-confirmed"
+IDEAS_PARTITION = "02-ideas"
+CLIPS_PARTITION = "03-clips"
+ARCHIVE_PARTITION = "99-archive"
+
+DAILY_PARTITIONS: tuple[str, ...] = (
+    CONFIRMED_PARTITION,
+    IDEAS_PARTITION,
+    CLIPS_PARTITION,
 )
-LEGACY_PARTITIONS: tuple[str, ...] = ("90-Legacy-Reading", "_templates")
-PARTITIONS: tuple[str, ...] = (INBOX_PARTITION, *BUSINESS_PARTITIONS, *LEGACY_PARTITIONS)
+BUSINESS_PARTITIONS = DAILY_PARTITIONS
+PARTITIONS: tuple[str, ...] = (*DAILY_PARTITIONS, ARCHIVE_PARTITION)
+INDEX_ORDER: tuple[str, ...] = (*DAILY_PARTITIONS, "根目录", ARCHIVE_PARTITION)
 
-QUARANTINE_PARTITION = "_Quarantine"
-ARCHIVE_PARTITION = "_Archive"
-INDEX_EXCLUDED = frozenset({QUARANTINE_PARTITION, ARCHIVE_PARTITION})
+INDEX_EXCLUDED: frozenset[str] = frozenset()
+SEARCH_DEFAULT_EXCLUDED: frozenset[str] = frozenset({ARCHIVE_PARTITION})
+MERGE_SCAN_PARTITIONS = frozenset(DAILY_PARTITIONS)
 
-FRONTMATTER_PARTITIONS = frozenset(BUSINESS_PARTITIONS)
-FRONTMATTER_EXEMPT = frozenset({*LEGACY_PARTITIONS, *INDEX_EXCLUDED})
-FRONTMATTER_FIELDS = ("title", "category", "status", "updated", "tags")
+FRONTMATTER_PARTITIONS = frozenset(DAILY_PARTITIONS)
+FRONTMATTER_EXEMPT = frozenset({ARCHIVE_PARTITION})
+FRONTMATTER_FIELDS = ("updated", "state")
+VALID_STATES = frozenset({"open", "settled", "parked", "done"})
+DEFAULT_STATE = {
+    CONFIRMED_PARTITION: "settled",
+    IDEAS_PARTITION: "open",
+    CLIPS_PARTITION: "settled",
+}
 
-MEMORY_DIR = "00-Memory-Context"
+LEGACY_PARTITIONS = frozenset(
+    {
+        "00-Inbox",
+        "00-Memory-Context",
+        "01-Architecture-SOP",
+        "02-OpenSource-Radar",
+        "03-Project-Archives",
+        "04-Career-Commercial",
+        "90-Legacy-Reading",
+        "_templates",
+        "_Quarantine",
+        "_Archive",
+    }
+)
+
+MEMORY_DIR = CONFIRMED_PARTITION
 MEMORY_FILES = (
     "local-infra-topology.md",
     "port-registry.md",
     "engineering-redlines.md",
 )
+
+DUPLICATE_THRESHOLD = 0.80
+STALE_OPEN_DAYS = 14
+REVIEW_DEFAULT_DAYS = 14
 
 TEXT_SUFFIXES = frozenset({".md", ".txt"})
 MAX_SEARCH_BYTES = 10 * 1024 * 1024

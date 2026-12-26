@@ -1,4 +1,4 @@
-"""Frontmatter 与相对链接校验。"""
+"""轻量 Frontmatter 与相对链接校验。"""
 
 from __future__ import annotations
 
@@ -10,9 +10,9 @@ from urllib.parse import unquote
 
 from kb.config import (
     FRONTMATTER_EXEMPT,
-    FRONTMATTER_FIELDS,
     FRONTMATTER_PARTITIONS,
     MAX_SEARCH_BYTES,
+    VALID_STATES,
 )
 from kb.frontmatter import split_frontmatter
 from kb.workspace import iter_files, looks_binary, read_text, relative_posix
@@ -79,30 +79,21 @@ def _check_frontmatter(relative: str, text: str) -> list[Finding]:
         )
         return findings
     if not parsed.present:
-        for field in FRONTMATTER_FIELDS:
-            findings.append(
-                Finding("error", relative, "missing_frontmatter", f"缺少必填字段 {field}")
-            )
+        findings.append(Finding("error", relative, "missing_frontmatter", "缺少轻量头 updated/state"))
         return findings
-    for field in FRONTMATTER_FIELDS:
-        value = parsed.data.get(field)
-        if field == "tags":
-            if not isinstance(value, list) or not value or not all(isinstance(item, str) and item.strip() for item in value):
-                findings.append(
-                    Finding("error", relative, "missing_frontmatter", "缺少必填字段 tags")
-                )
-            continue
-        if not isinstance(value, str) or not value.strip():
-            if field == "updated" and _is_iso_date(value):
-                continue
-            findings.append(
-                Finding("error", relative, "missing_frontmatter", f"缺少必填字段 {field}")
-            )
     updated = parsed.data.get("updated")
-    if "updated" in parsed.data and updated not in (None, "") and not _is_iso_date(updated):
+    if updated in (None, ""):
+        findings.append(Finding("error", relative, "missing_frontmatter", "缺少必填字段 updated"))
+    elif not _is_iso_date(updated):
+        findings.append(Finding("warning", relative, "updated_not_iso_date", "updated 不是 YYYY-MM-DD"))
+    state = parsed.data.get("state")
+    if not isinstance(state, str) or state.strip() not in VALID_STATES:
         findings.append(
-            Finding("warning", relative, "updated_not_iso_date", "updated 不是 YYYY-MM-DD")
+            Finding("error", relative, "missing_frontmatter", "缺少必填字段 state，或取值不是 open/settled/parked/done")
         )
+    review = parsed.data.get("review")
+    if review not in (None, "") and not _is_iso_date(review):
+        findings.append(Finding("warning", relative, "review_not_iso_date", "review 不是 YYYY-MM-DD"))
     return findings
 
 

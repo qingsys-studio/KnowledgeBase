@@ -1,46 +1,24 @@
 """MCP 服务动作。全部使用临时目录，不接触真实知识库。"""
 
-import json
 from pathlib import Path
 
 from kb.mcp import service
 
 PASSING = """---
-title: 只读挂载导致索引不落盘
-category: 01-Architecture-SOP
-status: active
 updated: 2026-12-11
-tags:
-  - docker
-  - index
+state: settled
 ---
 
 # 只读挂载导致索引不落盘
 
-## 根因
-
-开发容器把知识库挂到 `/knowledge:ro`，同时 `KB_ALLOW_INDEX_WRITE=0`。Python 3.12 服务在 127.0.0.1:3860 上仍能返回索引文本，但 `generate_index` 不会打开根目录的 `INDEX.md`。根因是写开关关闭，不是索引器算错标题。MCP-SERVICE-FIXTURE-ALPHA 用来避开与其他卡片重复。
-
-## 处理
-
-1. 本地 MCP 把 `KB_ALLOW_INDEX_WRITE` 设为 1，并让 `KB_ROOT` 指向知识库目录本身。
-2. 运行 `.venv` 里的 `python.exe -m kb.mcp.server`。
-3. 入库成功后核对 `INDEX.md` 出现新标题。
-
-**结论：开发容器保持只读；要刷新索引时走本机 MCP，并显式打开写开关。**
-
-## 适用与验证
-
-适用于 024-KnowledgeBase 0.1.0。验证条件是索引文件里能看到新卡片路径，且笔记正文未被索引器改写。
+开发容器把知识库挂到只读后，索引接口仍返回文本。MCP-SERVICE-FIXTURE-ALPHA
 """
 
 SHORT = """---
-title: 空洞草稿
-tags:
-  - draft
+state: open
 ---
 
-综上所述，赋能抓手闭环。
+空洞草稿也可以入库。
 """
 
 
@@ -49,60 +27,62 @@ def _use_root(monkeypatch, root: Path) -> None:
     monkeypatch.setenv("KB_ALLOW_INDEX_WRITE", "1")
 
 
-def test_ingest_promotes_and_refreshes_index(tmp_path: Path, monkeypatch) -> None:
+def test_ingest_writes_and_refreshes_index(tmp_path: Path, monkeypatch) -> None:
     _use_root(monkeypatch, tmp_path)
 
-    result = service.ingest_document("01-Architecture-SOP", PASSING)
+    result = service.ingest_document("01-confirmed", PASSING)
 
     assert result["status"] == "ACCEPTED"
-    assert result["score"] >= 7
+    assert result["written"] is True
     assert result["index_written"] is True
     written = tmp_path / result["path"]
     assert written.is_file()
     index = (tmp_path / "INDEX.md").read_text(encoding="utf-8")
     assert result["path"] in index
     assert "只读挂载导致索引不落盘" in index
-    assert "_Quarantine/" not in index
-    assert "_Archive/" not in index
+    assert "updated:" in index
+    assert "state: settled" in index
+    assert "99-archive" in index
 
 
-def test_ingest_quarantines_short_note_and_downgrades(tmp_path: Path, monkeypatch) -> None:
+def test_ingest_accepts_short_note(tmp_path: Path, monkeypatch) -> None:
     _use_root(monkeypatch, tmp_path)
 
-    rejected = service.ingest_document("02-OpenSource-Radar", SHORT)
-    assert rejected["status"] == "PENDING_REVIEW"
-    queue_id = rejected["queue_id"]
-    meta = tmp_path / rejected["meta_path"]
-    assert meta.is_file()
-    payload = json.loads(meta.read_text(encoding="utf-8"))
-    assert payload["status"] == "PENDING_REVIEW"
-    assert payload["score"] < 7
+    result = service.ingest_document("02-ideas", SHORT)
+
+    assert result["status"] == "ACCEPTED"
+    assert result["written"] is True
+    text = (tmp_path / result["path"]).read_text(encoding="utf-8")
+    assert "state: open" in text
+    assert "review:" in text
+
+
+def test_legacy_category_is_rejected(tmp_path: Path, monkeypatch) -> None:
+    _use_root(monkeypatch, tmp_path)
+
+    result = service.ingest_document("01-Architecture-SOP", PASSING)
+
+    assert result["status"] == "ERROR"
+    assert result["written"] is False
+    assert "已撤销" in result["error"]
+    assert not (tmp_path / "01-Architecture-SOP").exists()
+
+
+def test_retired_quarantine_tools_do_not_write(tmp_path: Path, monkeypatch) -> None:
+    _use_root(monkeypatch, tmp_path)
 
     listed = service.list_quarantine_queue()
-    assert listed["count"] == 1
-    assert listed["items"][0]["id"] == queue_id
+    assert listed["ok"] is True
+    assert listed["count"] == 0
 
-    moved = service.resolve_quarantine_downgrade(queue_id)
-    assert moved["ok"] is True
-    assert moved["path"].startswith("00-Inbox/")
-    inbox = (tmp_path / moved["path"]).read_text(encoding="utf-8")
-    assert "status: downgraded" in inbox
-    assert not meta.exists()
-    assert not (tmp_path / "_Quarantine" / f"{queue_id}.md").exists()
+    downgraded = service.resolve_quarantine_downgrade("Q20261211-000000-abcdef")
+    assert downgraded["ok"] is False
+    assert downgraded["status"] == "RETIRED"
+    assert not (tmp_path / "00-Inbox").exists()
 
-
-def test_revise_promotes_when_the_rewrite_passes(tmp_path: Path, monkeypatch) -> None:
-    _use_root(monkeypatch, tmp_path)
-    rejected = service.ingest_document("01-Architecture-SOP", SHORT)
-    queue_id = rejected["queue_id"]
-
-    revised = service.resolve_quarantine_revise(queue_id, PASSING.replace("MCP-SERVICE-FIXTURE-ALPHA", "MCP-SERVICE-FIXTURE-BETA"))
-
-    assert revised["status"] == "ACCEPTED"
-    assert revised["quarantine_cleared"] is True
-    assert (tmp_path / revised["path"]).is_file()
-    assert not (tmp_path / "_Quarantine" / f"{queue_id}.md").exists()
-    assert "只读挂载导致索引不落盘" in (tmp_path / "INDEX.md").read_text(encoding="utf-8")
+    revised = service.resolve_quarantine_revise("Q20261211-000000-abcdef", PASSING)
+    assert revised["ok"] is False
+    assert revised["status"] == "RETIRED"
 
 
 def test_server_registers_the_six_tools() -> None:
@@ -119,15 +99,14 @@ def test_server_registers_the_six_tools() -> None:
     }
 
 
-def test_missing_category_and_updated_are_filled(tmp_path: Path, monkeypatch) -> None:
+def test_missing_updated_and_state_are_filled(tmp_path: Path, monkeypatch) -> None:
     _use_root(monkeypatch, tmp_path)
-    raw = PASSING.replace("category: 01-Architecture-SOP\n", "").replace("updated: 2026-12-11\n", "")
-    raw = raw.replace("MCP-SERVICE-FIXTURE-ALPHA", "MCP-SERVICE-FIXTURE-GAMMA")
+    raw = "# 只有标题\n\nMCP-SERVICE-FIXTURE-GAMMA\n"
 
-    result = service.ingest_document("03-Project-Archives", raw)
+    result = service.ingest_document("03-clips", raw)
 
     assert result["status"] == "ACCEPTED"
     text = (tmp_path / result["path"]).read_text(encoding="utf-8")
-    assert "category: 03-Project-Archives" in text
     assert "updated:" in text
-    assert "status: active" in text
+    assert "state: settled" in text
+    assert "review:" not in text

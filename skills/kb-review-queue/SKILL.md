@@ -1,44 +1,42 @@
 ---
 name: kb-review-queue
 description: >-
-  查看 qingsys-kb 隔离队列，并按人工指令降级到 00-Inbox 或提交改写稿重审。
-  在用户提到待审、隔离区、质检队列、降级或重审时使用。
-  用户说「知识库待审队列」「查看隔离区」「未达标文档处理」时同样启用。
+  汇总外置记忆库的待收尾事项、到期想法和前后冲突。
+  用户说「秘书汇报」「过一遍记忆库」「待办复查」「到期想法」「知识库待收尾」时启用。
+  用户提到待审、隔离区、质检队列时，也改走本技能的复查汇报，不再做隔离降级。
 ---
 
-# 知识库隔离队列
+# 秘书汇报与待办复查
 
-使用项目 MCP `qingsys-kb`。先查队列，再按用户原话行动。没有明确的降级或改写指令时，只展示队列，不移动文件。
+使用项目 MCP `qingsys-kb`。先读索引和待办，再按用户原话行动。没有明确指令时，只汇报，不改文件。
 
 ## 展示
 
-调用 `list_quarantine_queue`。用表格列出 `id`、`title`、`score`、`summary`。队列为空时直接说明没有待审卡片。
+1. 调用 `read_knowledge`，`path` 传 `INDEX.md`。
+2. 调用 `list_quarantine_queue`。该工具已改为列出到期 `review` 与长期未动的 `open` 条目。
+3. 用简表列出路径、标题、`state`、`updated`、`review` 和原因。
+4. 队列为空时直接说明没有待收尾条目。
 
-用户点名某一条时，用 `read_knowledge` 读取 `_Quarantine/{id}.md`，只摘出标题、分数和缺陷，不把整篇长文重贴一遍，除非用户要求看原文。
+用户点名某一条时，用 `read_knowledge` 读取原文，只摘标题、状态和关键句，不把整篇长文重贴一遍，除非用户要求看原文。
 
-## 降级
+## 汇报内容
 
-只有用户明确说「降级」并给出队列 ID 时，才调用 `resolve_quarantine_downgrade`。
+按需汇总：
 
-成功后说明：
+- 待收尾事项
+- 反复出现的主题
+- 前后冲突的记录
+- 最多 2 条最需要先看的到期或长期未动 `open` 条目
 
-- 新路径在 `00-Inbox/`
-- Frontmatter 已写入 `status: downgraded`
-- 同名 `.meta.json` 已删除
+`03-clips` 只作为外部参考列出。`99-archive` 默认不展开，除非用户明确要求查归档。
 
-不要把降级后的卡片写进五个业务分区，也不要刷新成正式索引条目。
+## 旧隔离口令
 
-## 重审
+`resolve_quarantine_downgrade` 与 `resolve_quarantine_revise` 已停用。用户再说「降级」或「重审」时，说明隔离队列已退役，并改为给出复查建议。不要把稿件写回 `00-Inbox` 或 `_Quarantine`。
 
-用户给出改写后的完整 Markdown，并点明队列 ID 时，调用 `resolve_quarantine_revise`：
+## 边界
 
-- `queue_id`：队列 ID
-- `revised_markdown`：用户定调后的全文
-
-按返回状态回复：
-
-- `ACCEPTED`：给出业务分区路径，说明隔离稿和诊断文件已清除，`INDEX.md` 已刷新。
-- `PENDING_REVIEW`：说明仍留在原队列 ID，并列出新的缺陷。
-- `DUPLICATE`：给出已有文档路径，说明改写稿留在隔离区，没有新建业务分区副本。
-
-队列 ID 必须是工具返回的 `Q` 开头编号。不要自行编造 ID，不要手改 `E:\02_Personal\02_Knowledge` 里的文件。
+- 只建议，不擅自覆盖定论、改状态或归档。
+- AI 分析不混改用户原始记录。
+- 不把采集材料当成定论。
+- 不要手改 `E:\02_Personal\02_Knowledge` 里的文件，除非用户明确要求写入且走 `kb-distill`。

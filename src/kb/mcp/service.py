@@ -2,34 +2,36 @@
 
 from __future__ import annotations
 
-import json
 import re
-import secrets
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from kb.config import (
-    BUSINESS_PARTITIONS,
-    INDEX_EXCLUDED,
-    INBOX_PARTITION,
-    QUARANTINE_PARTITION,
+    DAILY_PARTITIONS,
+    IDEAS_PARTITION,
+    LEGACY_PARTITIONS,
+    STALE_OPEN_DAYS,
     allow_index_write,
     kb_root,
 )
+from kb.frontmatter import split_frontmatter
 from kb.indexer import generate_index
 from kb.linter.ingest import (
     assess_for_ingest,
     complete_frontmatter,
     complete_imported_frontmatter,
     document_title,
-    force_status,
 )
 from kb.mcp.convert import ConvertError, extract_markdown
 from kb.search import search_library
-from kb.workspace import read_text, relative_posix, resolved_inside
+from kb.workspace import iter_files, read_text, relative_posix, resolved_inside
 
-_QUEUE_ID = re.compile(r"^Q\d{8}-\d{6}-[0-9a-f]{6}$")
 _UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_RETIRED = (
+    "隔离队列已停用。请改用 list_quarantine_queue 查看到期 review 与长期未动的 open 条目；"
+    "不要把稿件写回已撤销的 _Quarantine 或 00-Inbox。"
+)
 
 
 def _root() -> Path:
@@ -71,149 +73,52 @@ def _write(path: Path, text: str) -> None:
         handle.write(text if text.endswith("\n") else text + "\n")
 
 
-def _new_queue_id() -> str:
-    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    return f"Q{stamp}-{secrets.token_hex(3)}"
-
-
-def _valid_queue_id(queue_id: str) -> bool:
-    return bool(_QUEUE_ID.fullmatch(queue_id.strip()))
-
-
-def _quarantine_paths(root: Path, queue_id: str) -> tuple[Path, Path]:
-    folder = root / QUARANTINE_PARTITION
-    return folder / f"{queue_id}.md", folder / f"{queue_id}.meta.json"
-
-
 def _refresh_index(root: Path) -> bool:
     result = generate_index(root)
     return result.written
 
 
-def _write_meta(path: Path, payload: dict[str, object]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as handle:
-        json.dump(payload, handle, ensure_ascii=False, indent=2)
-        handle.write("\n")
+def _as_date(value: object) -> date | None:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    if isinstance(value, str) and _ISO_DATE.fullmatch(value.strip()):
+        return date.fromisoformat(value.strip())
+    return None
 
 
-def _meta_payload(queue_id: str, category: str, report_dict: dict[str, object]) -> dict[str, object]:
+def _category_error(category: str) -> dict[str, object] | None:
+    if category in DAILY_PARTITIONS:
+        return None
+    allowed = "、".join(DAILY_PARTITIONS)
+    if category in LEGACY_PARTITIONS:
+        message = f"分区 {category} 已撤销，不能写入。请改用：{allowed}"
+    else:
+        message = f"分区不在三个日常分区内: {category}。请改用：{allowed}"
     return {
-        "id": queue_id,
-        "title": report_dict.get("title") or "未命名笔记",
-        "score": report_dict.get("score"),
-        "status": "PENDING_REVIEW",
-        "category": category,
-        "net_hanzi": report_dict.get("net_hanzi"),
-        "fluff_ratio": report_dict.get("fluff_ratio"),
-        "dimensions": report_dict.get("dimensions"),
-        "hard_failures": report_dict.get("hard_failures"),
-        "defects": report_dict.get("defects"),
-        "duplicate_of": report_dict.get("duplicate_of"),
-        "source_path": report_dict.get("source_path") or "",
-        "updated": datetime.now().astimezone().isoformat(timespec="seconds"),
-    }
-
-
-def _route(
-    root: Path,
-    category: str,
-    text: str,
-    queue_id: str | None = None,
-    source_path: str = "",
-) -> dict[str, object]:
-    prepared = complete_frontmatter(text, category=category)
-    if category not in BUSINESS_PARTITIONS:
-        report = assess_for_ingest(prepared, root)
-        payload = report.as_dict()
-        payload["defects"] = [*payload["defects"], f"分区不在五个业务分区内: {category}"]
-        payload["hard_failures"] = [*payload["hard_failures"], f"分区不在五个业务分区内: {category}"]
-        payload["accepted"] = False
-        payload["status"] = "PENDING_REVIEW"
-        payload["source_path"] = source_path
-        return _quarantine(root, category, prepared, payload, queue_id)
-
-    report = assess_for_ingest(prepared, root)
-    if report.status == "DUPLICATE":
-        result = report.as_dict()
-        result["written"] = False
-        result["index_written"] = False
-        result["category"] = category
-        result["source_path"] = source_path
-        return result
-    if report.accepted:
-        stem = _safe_stem(report.title)
-        destination = _allocate(root / category, stem)
-        _write(destination, prepared)
-        written = _refresh_index(root)
-        result = report.as_dict()
-        result.update(
-            {
-                "written": True,
-                "path": relative_posix(root, destination),
-                "index_written": written,
-                "index_target": "INDEX.md",
-                "category": category,
-                "allow_index_write": allow_index_write(),
-                "source_path": source_path,
-            }
-        )
-        return result
-    payload = report.as_dict()
-    payload["source_path"] = source_path
-    return _quarantine(root, category, prepared, payload, queue_id)
-
-
-def _quarantine(
-    root: Path,
-    category: str,
-    text: str,
-    report_dict: dict[str, object],
-    queue_id: str | None,
-) -> dict[str, object]:
-    queue = queue_id if queue_id and _valid_queue_id(queue_id) else _new_queue_id()
-    note_path, meta_path = _quarantine_paths(root, queue)
-    _write(note_path, text)
-    meta = _meta_payload(queue, category, report_dict)
-    _write_meta(meta_path, meta)
-    return {
+        "ok": False,
         "accepted": False,
-        "status": "PENDING_REVIEW",
-        "queue_id": queue,
-        "path": relative_posix(root, note_path),
-        "meta_path": relative_posix(root, meta_path),
-        "title": meta["title"],
-        "score": meta["score"],
-        "defects": meta["defects"],
-        "hard_failures": meta["hard_failures"],
+        "status": "ERROR",
+        "written": False,
+        "error": message,
         "category": category,
-        "written": True,
-        "index_written": False,
     }
 
 
 def search_knowledge(query: str, limit: int = 20) -> dict[str, object]:
     root = _root()
     limit = max(1, min(limit, 50))
-    result = search_library(root, query, limit=limit * 5)
+    result = search_library(root, query, limit=limit, include_archive=False)
     hits = result.get("hits")
     if not isinstance(hits, list):
         hits = []
-    visible = []
-    for hit in hits:
-        path = str(hit.get("path", ""))
-        zone = path.split("/", 1)[0] if "/" in path else ""
-        if zone in INDEX_EXCLUDED:
-            continue
-        visible.append(hit)
-        if len(visible) >= limit:
-            break
     return {
         "query": result.get("query", query),
-        "count": len(visible),
+        "count": result.get("count", len(hits)),
         "scanned_files": result.get("scanned_files", 0),
-        "hits": visible,
-        "next": "用 read_knowledge 按 path 读取原文；全局索引路径是 INDEX.md",
+        "hits": hits,
+        "next": "用 read_knowledge 按 path 读取原文；全局索引路径是 INDEX.md。99-archive 默认不进日常检索。",
     }
 
 
@@ -250,6 +155,10 @@ def ingest_document(
     file_path: str = "",
 ) -> dict[str, object]:
     root = _root()
+    chosen_category = category.strip()
+    rejected = _category_error(chosen_category)
+    if rejected is not None:
+        return rejected
     chosen = file_path.strip() or source_path.strip()
     origin = ""
     try:
@@ -262,111 +171,112 @@ def ingest_document(
             text = extract_markdown(path)
             origin = str(path.resolve())
             if path.suffix.lower() != ".md":
-                text = complete_imported_frontmatter(text, category=category.strip(), source_name=path.name)
+                text = complete_imported_frontmatter(
+                    text, category=chosen_category, source_name=path.name
+                )
     except (FileNotFoundError, ValueError) as exc:
         return {"ok": False, "status": "ERROR", "error": str(exc)}
-    result = _route(root, category.strip(), text, source_path=origin)
-    result["ok"] = True
+
+    prepared = complete_frontmatter(text, category=chosen_category)
+    report = assess_for_ingest(prepared, root)
+    result = report.as_dict()
+    result["ok"] = report.status != "ERROR"
+    result["category"] = chosen_category
+    result["source_path"] = origin
+    result["allow_index_write"] = allow_index_write()
+    if report.status == "ERROR":
+        result["written"] = False
+        result["error"] = "；".join(report.hard_failures) or "入库失败"
+        return result
+    if report.status == "MERGE_CANDIDATE":
+        result["written"] = False
+        result["index_written"] = False
+        result["next"] = "先 read_knowledge 读取 duplicate_of，合并更新同主题文件，不要另起重复稿。"
+        return result
+
+    stem = _safe_stem(report.title)
+    destination = _allocate(root / chosen_category, stem)
+    _write(destination, prepared)
+    written = _refresh_index(root)
+    result.update(
+        {
+            "written": True,
+            "path": relative_posix(root, destination),
+            "index_written": written,
+            "index_target": "INDEX.md",
+        }
+    )
     return result
 
 
 def list_quarantine_queue() -> dict[str, object]:
     root = _root()
-    folder = root / QUARANTINE_PARTITION
+    today = date.today()
+    stale_before = today - timedelta(days=STALE_OPEN_DAYS)
     items: list[dict[str, object]] = []
-    if folder.is_dir():
-        for meta_path in sorted(folder.glob("*.meta.json")):
-            try:
-                payload = json.loads(meta_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-            if not isinstance(payload, dict):
-                continue
-            defects = payload.get("defects")
-            summary = ""
-            if isinstance(defects, list):
-                summary = "；".join(str(item) for item in defects[:3])
-            items.append(
-                {
-                    "id": payload.get("id") or meta_path.name.removesuffix(".meta.json"),
-                    "title": payload.get("title") or "",
-                    "score": payload.get("score"),
-                    "summary": summary,
-                    "category": payload.get("category") or "",
-                    "status": payload.get("status") or "PENDING_REVIEW",
-                }
-            )
-    return {"ok": True, "count": len(items), "items": items}
+    for path in iter_files(root):
+        if path.suffix.lower() != ".md":
+            continue
+        relative = relative_posix(root, path)
+        zone = relative.split("/", 1)[0] if "/" in relative else ""
+        if zone not in DAILY_PARTITIONS:
+            continue
+        text = read_text(path)
+        if text is None:
+            continue
+        parsed = split_frontmatter(text)
+        data = parsed.data if parsed.present and not parsed.invalid else {}
+        state = str(data.get("state") or "").strip()
+        review = _as_date(data.get("review"))
+        updated = _as_date(data.get("updated"))
+        reasons: list[str] = []
+        if review is not None and review <= today and state == "open":
+            reasons.append("review 已到期")
+        if state == "open" and updated is not None and updated <= stale_before:
+            reasons.append(f"open 超过 {STALE_OPEN_DAYS} 天未更新")
+        if zone == IDEAS_PARTITION and state == "open" and review is None and updated is not None and updated <= stale_before:
+            if "open 超过" not in "".join(reasons):
+                reasons.append(f"open 超过 {STALE_OPEN_DAYS} 天未更新")
+        if not reasons:
+            continue
+        items.append(
+            {
+                "id": relative,
+                "title": document_title(text, path.stem),
+                "path": relative,
+                "state": state or "",
+                "updated": updated.isoformat() if updated else "",
+                "review": review.isoformat() if review else "",
+                "summary": "；".join(reasons),
+                "category": zone,
+                "status": "OPEN_REVIEW",
+            }
+        )
+    items.sort(key=lambda item: (str(item.get("review") or "9999-99-99"), str(item.get("path"))))
+    return {
+        "ok": True,
+        "count": len(items),
+        "items": items,
+        "note": "隔离队列已改为待办复查：列出到期 review 与长期未动的 open 条目。只建议，不自动改状态或归档。",
+    }
 
 
 def resolve_quarantine_downgrade(queue_id: str) -> dict[str, object]:
-    if not _valid_queue_id(queue_id):
-        return {"ok": False, "error": "队列 ID 无效"}
-    root = _root()
-    note_path, meta_path = _quarantine_paths(root, queue_id)
-    if not note_path.is_file():
-        return {"ok": False, "error": f"隔离队列中没有 {queue_id}"}
-    text = read_text(note_path)
-    if text is None:
-        return {"ok": False, "error": f"无法读取隔离稿 {queue_id}"}
-    downgraded = force_status(text, "downgraded")
-    title = document_title(downgraded, queue_id)
-    destination = _allocate(root / INBOX_PARTITION, f"{queue_id}-{_safe_stem(title)}")
-    _write(destination, downgraded)
-    note_path.unlink()
-    if meta_path.is_file():
-        meta_path.unlink()
     return {
-        "ok": True,
-        "status": "downgraded",
+        "ok": False,
+        "status": "RETIRED",
         "queue_id": queue_id,
-        "path": relative_posix(root, destination),
-        "meta_removed": True,
+        "error": _RETIRED,
+        "written": False,
     }
 
 
 def resolve_quarantine_revise(queue_id: str, revised_markdown: str) -> dict[str, object]:
-    if not _valid_queue_id(queue_id):
-        return {"ok": False, "error": "队列 ID 无效"}
-    if not revised_markdown.strip():
-        return {"ok": False, "error": "revised_markdown 为空"}
-    root = _root()
-    note_path, meta_path = _quarantine_paths(root, queue_id)
-    if not note_path.is_file() and not meta_path.is_file():
-        return {"ok": False, "error": f"隔离队列中没有 {queue_id}"}
-    category = ""
-    if meta_path.is_file():
-        try:
-            payload = json.loads(meta_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            payload = {}
-        if isinstance(payload, dict) and isinstance(payload.get("category"), str):
-            category = payload["category"]
-    if category not in BUSINESS_PARTITIONS:
-        category = BUSINESS_PARTITIONS[0]
-    result = _route(root, category, revised_markdown, queue_id=queue_id, source_path="")
-    if result.get("status") == "ACCEPTED":
-        if note_path.is_file():
-            note_path.unlink()
-        if meta_path.is_file():
-            meta_path.unlink()
-        result["queue_id"] = queue_id
-        result["quarantine_cleared"] = True
-        result["ok"] = True
-        return result
-    if result.get("status") == "DUPLICATE":
-        held = _quarantine(
-            root,
-            category,
-            complete_frontmatter(revised_markdown, category=category),
-            result,
-            queue_id,
-        )
-        held["ok"] = True
-        held["duplicate_of"] = result.get("duplicate_of")
-        held["quarantine_cleared"] = False
-        return held
-    result["queue_id"] = queue_id
-    result["quarantine_cleared"] = False
-    result["ok"] = True
-    return result
+    return {
+        "ok": False,
+        "status": "RETIRED",
+        "queue_id": queue_id,
+        "error": _RETIRED,
+        "written": False,
+        "revised_ignored": bool(revised_markdown.strip()),
+    }

@@ -1,6 +1,5 @@
 """Word、Excel、PDF 抽取与损坏文件提示。"""
 
-import json
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -146,7 +145,7 @@ def test_empty_corrupt_and_encrypted_files_fail_clearly(tmp_path: Path) -> None:
         extract_markdown(locked)
 
 
-def test_overlong_docx_goes_to_quarantine_with_source_path(tmp_path: Path, monkeypatch) -> None:
+def test_overlong_docx_is_accepted_with_source_path(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("KB_ROOT", str(tmp_path))
     monkeypatch.setenv("KB_ALLOW_INDEX_WRITE", "1")
     source = tmp_path / "long.docx"
@@ -154,13 +153,11 @@ def test_overlong_docx_goes_to_quarantine_with_source_path(tmp_path: Path, monke
 
     from kb.mcp import service
 
-    result = service.ingest_document("01-Architecture-SOP", file_path=str(source))
+    result = service.ingest_document("03-clips", file_path=str(source))
 
-    assert result["status"] == "PENDING_REVIEW"
-    assert any("超过 4000" in item for item in result["defects"])
-    meta_path = tmp_path / result["meta_path"]
-    payload = json.loads(meta_path.read_text(encoding="utf-8"))
-    assert payload["source_path"] == str(source.resolve())
+    assert result["status"] == "ACCEPTED"
+    assert result["written"] is True
+    assert result["source_path"] == str(source.resolve())
     assert (tmp_path / result["path"]).read_text(encoding="utf-8").startswith("---")
 
 

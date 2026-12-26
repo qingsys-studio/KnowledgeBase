@@ -18,7 +18,7 @@ mcp = MCPServer("qingsys-kb")
 
 @mcp.tool()
 def search_knowledge(query: str, limit: int = 20) -> dict:
-    """检索知识库正文，返回路径和片段。隔离区与归档区不进入结果。需要原文时再调用 read_knowledge。"""
+    """检索知识库正文，返回路径和片段。默认排除 99-archive。需要原文时再调用 read_knowledge。"""
     return search_knowledge_service(query, limit)
 
 
@@ -35,25 +35,25 @@ def ingest_document(
     source_path: str = "",
     file_path: str = "",
 ) -> dict:
-    """入库 Markdown，或从 file_path 读取 .md、.docx、.xlsx、.pdf。达标写入业务分区并刷新 INDEX.md；未达标进入 _Quarantine。"""
+    """入库 Markdown，或从 file_path 读取 .md、.docx、.xlsx、.pdf。只接受 01-confirmed、02-ideas、03-clips。相似稿返回合并候选，不进隔离区。"""
     return ingest_document_service(category, raw_markdown, source_path, file_path)
 
 
 @mcp.tool()
 def list_quarantine_queue() -> dict:
-    """列出 _Quarantine 中待人工裁决的文档 ID、标题、得分和缺陷摘要。"""
+    """列出到期 review 与长期未动的 open 条目。隔离队列已停用，本工具保留旧名以便兼容挂载。"""
     return list_quarantine_queue_service()
 
 
 @mcp.tool()
 def resolve_quarantine_downgrade(queue_id: str) -> dict:
-    """确认降级：把隔离稿移入 00-Inbox，写入 status: downgraded，并删除诊断文件。"""
+    """隔离降级已停用。调用后返回清晰提示，不会写回旧目录。"""
     return resolve_quarantine_downgrade_service(queue_id)
 
 
 @mcp.tool()
 def resolve_quarantine_revise(queue_id: str, revised_markdown: str) -> dict:
-    """用人工改写稿覆盖隔离草稿并重新质检。达标则转入业务分区并刷新 INDEX.md。"""
+    """隔离重审已停用。调用后返回清晰提示，不会写回旧目录。"""
     return resolve_quarantine_revise_service(queue_id, revised_markdown)
 
 
