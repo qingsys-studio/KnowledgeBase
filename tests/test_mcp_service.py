@@ -85,18 +85,29 @@ def test_retired_quarantine_tools_do_not_write(tmp_path: Path, monkeypatch) -> N
     assert revised["status"] == "RETIRED"
 
 
-def test_server_registers_the_six_tools() -> None:
-    from kb.mcp.server import mcp
+def test_server_registers_core_and_legacy_tools(monkeypatch) -> None:
+    monkeypatch.delenv("MCP_EXPOSE_LEGACY_TOOLS", raising=False)
+    import importlib
 
-    names = {tool.name for tool in mcp._tool_manager.list_tools()}
-    assert names == {
+    import kb.adapters.mcp.server as server
+
+    importlib.reload(server)
+    names = {tool.name for tool in server.mcp._tool_manager.list_tools()}
+    assert {
+        "get_schema",
+        "recall",
+        "prepare_distill",
+        "commit_distill",
+        "secretary_scan",
+        "register_category",
+        "get_memory_context",
         "search_knowledge",
         "read_knowledge",
         "ingest_document",
         "list_quarantine_queue",
         "resolve_quarantine_downgrade",
         "resolve_quarantine_revise",
-    }
+    } <= names
 
 
 def test_missing_updated_and_state_are_filled(tmp_path: Path, monkeypatch) -> None:

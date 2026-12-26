@@ -17,6 +17,9 @@ from kb.config import (
 from kb.frontmatter import split_frontmatter
 from kb.workspace import iter_files, looks_binary, read_text, relative_posix
 
+_SKIP_NAMES = frozenset({"README.md", "PROFILE.md", "INDEX.md"})
+_SKIP_PREFIXES = ("00-clip-buffer/",)
+
 _LINK = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
 _FENCE = re.compile(r"```.*?```", re.DOTALL)
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -156,6 +159,10 @@ def lint_library(root: Path) -> LintReport:
             continue
         scanned += 1
         relative = relative_posix(root_resolved, path)
+        if path.name in _SKIP_NAMES:
+            continue
+        if any(relative == prefix.rstrip("/") or relative.startswith(prefix) for prefix in _SKIP_PREFIXES):
+            continue
         try:
             size = path.stat().st_size
         except OSError as exc:

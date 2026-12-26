@@ -13,7 +13,7 @@
 - milestone: null
 - mg: null
 - mod: null
-- fp: FP-KB-MEMORY-V2 v1
+- fp: FP-KB-MATRIX-V3 v1
 - gate: null
 - adjustment: null
 - authorization.status: CONSUMED
@@ -56,9 +56,9 @@
 
 ## 最近 1～3 轮摘要
 
+- `ai-governance/runtime/inbox/receipts/2026-12-26_002_kb-matrix-v3.md`
 - `ai-governance/runtime/inbox/receipts/2026-12-26_001_kb-memory-v2.md`
 - `ai-governance/runtime/inbox/receipts/2026-12-11_003_kb-skill-cn-trigger.md`
-- `ai-governance/runtime/inbox/receipts/2026-12-11_002_technical-manual-release.md`
 
 ## 当前输入材料
 
@@ -71,7 +71,7 @@
 
 ## 当前真实状态
 
-- state_revision: 5
+- state_revision: 6
 - completion.eligibility: NOT_ELIGIBLE
 - binding integrity: PASS
 

@@ -1,0 +1,592 @@
+"""所有适配器只能调用本模块，禁止直写磁盘 .md。"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from datetime import date, datetime, timedelta
+from pathlib import Path
+
+from kb.config import (
+    ARCHIVE_PARTITION,
+    CLIP_BUFFER,
+    CONFIRMED_PARTITION,
+    DAILY_PARTITIONS,
+    IDEAS_PARTITION,
+    LEGACY_PARTITIONS,
+    MEMORY_DIR,
+    MEMORY_FILES,
+    MEMORY_SUBDIR,
+    REVIEW_DEFAULT_DAYS,
+    STALE_OPEN_DAYS,
+    allow_index_write,
+    kb_root,
+    resolve_vault,
+)
+from kb.frontmatter import split_frontmatter
+from kb.linter import lint_library
+from kb.linter.ingest import assess_for_ingest, complete_imported_frontmatter, document_title
+from kb.modules.convert import ConvertError, extract_markdown
+from kb.modules.index import generate_index as rebuild_index
+from kb.modules.policy.review import PolicyError, apply_review_policy
+from kb.modules.policy.warnings import collect_soft_warnings
+from kb.modules.search import TfidfSearchProvider
+from kb.modules.secretary.scan import ScanFinding, format_scan, scan_due
+from kb.modules.store import ConflictError, ProtectedPathError, atomic_write, is_protected
+from kb.modules.taxonomy import TaxonomyError, load_taxonomy, register_category as taxonomy_register
+from kb.modules.taxonomy import validate_pair
+from kb.search import search_library
+from kb.workspace import decode_text, iter_files, read_text, relative_posix, resolved_inside
+
+_UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_RETIRED = (
+    "隔离队列已停用。请改用 secretary_scan 或 list_quarantine_queue 查看到期 review 与长期未动的 open 条目；"
+    "不要把稿件写回已撤销的 _Quarantine 或 00-Inbox。"
+)
+_SEARCH = TfidfSearchProvider()
+
+
+def _root(vault_path: str | None = None) -> Path:
+    root = resolve_vault(vault_path) if vault_path else kb_root()
+    if not root.is_dir():
+        raise FileNotFoundError(f"知识库根目录不可用: {root}")
+    return root.resolve()
+
+
+def _inside(root: Path, relative: str) -> Path | None:
+    normalized = relative.replace("\\", "/").strip().lstrip("/")
+    if not normalized or ".." in normalized.split("/"):
+        return None
+    return resolved_inside(root, root / normalized)
+
+
+def _safe_stem(title: str) -> str:
+    cleaned = _UNSAFE.sub("-", title).strip().strip(".")
+    cleaned = re.sub(r"\s+", "-", cleaned)
+    cleaned = cleaned[:40].strip("-.")
+    return cleaned or "note"
+
+
+def _allocate(directory: Path, stem: str) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    candidate = directory / f"{stem}.md"
+    if not candidate.exists():
+        return candidate
+    for number in range(2, 100):
+        alternative = directory / f"{stem}-{number}.md"
+        if not alternative.exists():
+            return alternative
+    raise OSError(f"无法分配文件名: {stem}")
+
+
+def _refresh_index(root: Path) -> bool:
+    result = rebuild_index(root)
+    return result.written
+
+
+def _fail(message: str, **extra: object) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "ok": False,
+        "accepted": False,
+        "status": "ERROR",
+        "written": False,
+        "error": message,
+    }
+    payload.update(extra)
+    return payload
+
+
+def _nature_error(nature: str) -> dict[str, object] | None:
+    if nature in DAILY_PARTITIONS:
+        return None
+    allowed = "、".join(DAILY_PARTITIONS)
+    if nature in LEGACY_PARTITIONS:
+        message = f"分区 {nature} 已撤销，不能写入。请改用：{allowed}"
+    else:
+        message = f"非法一级性质: {nature}。请改用：{allowed}"
+    return _fail(message, category=nature, nature=nature)
+
+
+def _pair_error(root: Path, nature: str, category: str) -> dict[str, object] | None:
+    rejected = _nature_error(nature)
+    if rejected is not None:
+        return rejected
+    if not category:
+        return None
+    try:
+        table = load_taxonomy(root)
+        validate_pair(table, nature, category)
+    except TaxonomyError as exc:
+        return _fail(str(exc), nature=nature, category=category)
+    return None
+
+
+def get_schema(vault_path: str | None = None) -> dict[str, object]:
+    root = _root(vault_path)
+    try:
+        table = load_taxonomy(root)
+    except TaxonomyError as exc:
+        return _fail(str(exc))
+    return {
+        "ok": True,
+        "version": table.version,
+        "tie_breaker": table.tie_breaker,
+        "natures": dict(table.natures),
+        "categories": {
+            key: {"label": item.label, "includes": item.includes, "excludes": item.excludes}
+            for key, item in table.categories.items()
+        },
+    }
+
+
+def recall(query: str, limit: int = 8, vault_path: str | None = None) -> dict[str, object]:
+    root = _root(vault_path)
+    hits = _SEARCH.search(root, query, limit=max(1, min(limit, 20)))
+    grouped = {name: [] for name in DAILY_PARTITIONS}
+    for hit in hits:
+        bucket = grouped.get(hit.partition, None)
+        if bucket is None:
+            continue
+        bucket.append({"path": hit.path, "score": round(hit.score, 4), "snippet": hit.snippet})
+    return {
+        "ok": True,
+        "query": query,
+        "count": len(hits),
+        "layers": grouped,
+        "hits": [{"path": hit.path, "score": round(hit.score, 4), "snippet": hit.snippet} for hit in hits],
+        "next": "按 01-confirmed → 02-ideas → 03-clips 分层阅读；采集只作外部参考。",
+    }
+
+
+def search_knowledge(
+    query: str,
+    limit: int = 20,
+    vault_path: str | None = None,
+) -> dict[str, object]:
+    root = _root(vault_path)
+    limit = max(1, min(limit, 50))
+    result = search_library(root, query, limit=limit, include_archive=False)
+    hits = result.get("hits")
+    if not isinstance(hits, list):
+        hits = []
+    return {
+        "query": result.get("query", query),
+        "count": result.get("count", len(hits)),
+        "scanned_files": result.get("scanned_files", 0),
+        "hits": hits,
+        "next": "用 read_knowledge 按 path 读取原文；全局索引路径是 INDEX.md。99-archive 与 00-clip-buffer 默认不进日常检索。",
+    }
+
+
+def read_knowledge(path: str, vault_path: str | None = None) -> dict[str, object]:
+    root = _root(vault_path)
+    target = _inside(root, path)
+    if target is None or not target.is_file():
+        return {"ok": False, "error": f"笔记不存在或越出知识库: {path}"}
+    text = read_text(target)
+    if text is None:
+        return {"ok": False, "error": f"无法按文本读取: {path}"}
+    return {
+        "ok": True,
+        "path": relative_posix(root, target),
+        "title": document_title(text, target.stem),
+        "content": text,
+    }
+
+
+def _prepare_text(
+    root: Path,
+    nature: str,
+    category: str,
+    raw_markdown: str,
+    *,
+    file_path: str = "",
+    source_path: str = "",
+    review: str | None = None,
+    is_new: bool = True,
+    today: date | None = None,
+) -> tuple[str, str, list[str]]:
+    chosen = file_path.strip() or source_path.strip()
+    origin = ""
+    if raw_markdown.strip():
+        text = raw_markdown
+    else:
+        if not chosen:
+            raise ConvertError("需要 raw_markdown、file_path 或 source_path")
+        path = Path(chosen)
+        if not path.is_file():
+            located = _inside(root, chosen)
+            if located is None or not located.is_file():
+                raise ConvertError(f"校验失败：找不到文件 {chosen}")
+            path = located
+        text = extract_markdown(path)
+        origin = str(path.resolve())
+        if path.suffix.lower() != ".md":
+            text = complete_imported_frontmatter(text, category=nature, source_name=path.name)
+    prepared = apply_review_policy(
+        text,
+        nature=nature,
+        requested_review=review,
+        today=today,
+        is_new=is_new,
+    )
+    warnings = collect_soft_warnings(prepared, nature=nature, category=category)
+    return prepared, origin, warnings
+
+
+def prepare_distill(
+    nature: str,
+    category: str,
+    raw_markdown: str = "",
+    source_path: str = "",
+    file_path: str = "",
+    review: str | None = None,
+    vault_path: str | None = None,
+    today: date | None = None,
+) -> dict[str, object]:
+    root = _root(vault_path)
+    rejected = _pair_error(root, nature.strip(), category.strip())
+    if rejected is not None:
+        return rejected
+    try:
+        prepared, origin, warnings = _prepare_text(
+            root,
+            nature.strip(),
+            category.strip(),
+            raw_markdown,
+            file_path=file_path,
+            source_path=source_path,
+            review=review,
+            is_new=True,
+            today=today,
+        )
+    except (FileNotFoundError, PolicyError, ConvertError, ValueError) as exc:
+        return _fail(str(exc), nature=nature, category=category)
+    report = assess_for_ingest(prepared, root)
+    result = report.as_dict()
+    result.update(
+        {
+            "ok": report.status != "ERROR",
+            "written": False,
+            "nature": nature.strip(),
+            "category": category.strip(),
+            "source_path": origin,
+            "warnings": warnings,
+            "prepared_markdown": prepared,
+        }
+    )
+    return result
+
+
+def commit_distill(
+    nature: str,
+    category: str,
+    raw_markdown: str = "",
+    source_path: str = "",
+    file_path: str = "",
+    review: str | None = None,
+    target_path: str = "",
+    expected_mtime: float | None = None,
+    expected_hash: str | None = None,
+    vault_path: str | None = None,
+    today: date | None = None,
+) -> dict[str, object]:
+    root = _root(vault_path)
+    nature_key = nature.strip()
+    category_key = category.strip()
+    rejected = _pair_error(root, nature_key, category_key)
+    if rejected is not None:
+        return rejected
+    if not category_key:
+        return _fail("commit_distill 需要二级分类", nature=nature_key)
+    existing = _inside(root, target_path) if target_path.strip() else None
+    is_new = existing is None or not existing.is_file()
+    try:
+        prepared, origin, warnings = _prepare_text(
+            root,
+            nature_key,
+            category_key,
+            raw_markdown,
+            file_path=file_path,
+            source_path=source_path,
+            review=review,
+            is_new=is_new,
+            today=today,
+        )
+    except (FileNotFoundError, PolicyError, ConvertError, ValueError) as exc:
+        return _fail(str(exc), nature=nature_key, category=category_key)
+    report = assess_for_ingest(prepared, root)
+    result = report.as_dict()
+    result.update(
+        {
+            "ok": report.status != "ERROR",
+            "nature": nature_key,
+            "category": category_key,
+            "source_path": origin,
+            "allow_index_write": allow_index_write(),
+            "warnings": warnings,
+        }
+    )
+    if report.status == "ERROR":
+        result["written"] = False
+        result["error"] = "；".join(report.hard_failures) or "入库失败"
+        return result
+    relative_existing = relative_posix(root, existing) if existing is not None and existing.is_file() else ""
+    if report.status == "MERGE_CANDIDATE" and report.duplicate_of != relative_existing:
+        result["written"] = False
+        result["index_written"] = False
+        result["next"] = "先 read_knowledge 读取 duplicate_of，合并更新同主题文件，不要另起重复稿。"
+        return result
+    destination = existing if existing is not None and existing.is_file() else _allocate(
+        root / nature_key / category_key, _safe_stem(report.title)
+    )
+    try:
+        atomic_write(
+            root,
+            destination,
+            prepared,
+            expected_mtime=expected_mtime,
+            expected_hash=expected_hash,
+        )
+    except ProtectedPathError as exc:
+        return _fail(str(exc), nature=nature_key, category=category_key)
+    except ConflictError as exc:
+        return {
+            "ok": False,
+            "accepted": False,
+            "status": "CONFLICT",
+            "written": False,
+            "error": str(exc),
+            "nature": nature_key,
+            "category": category_key,
+        }
+    written = _refresh_index(root)
+    result.update(
+        {
+            "ok": True,
+            "written": True,
+            "path": relative_posix(root, destination),
+            "index_written": written,
+            "index_target": "INDEX.md",
+        }
+    )
+    return result
+
+
+def ingest_document(
+    category: str,
+    raw_markdown: str = "",
+    source_path: str = "",
+    file_path: str = "",
+    vault_path: str | None = None,
+    today: date | None = None,
+) -> dict[str, object]:
+    root = _root(vault_path)
+    nature = category.strip()
+    rejected = _nature_error(nature)
+    if rejected is not None:
+        return rejected
+    try:
+        prepared, origin, warnings = _prepare_text(
+            root,
+            nature,
+            "",
+            raw_markdown,
+            file_path=file_path,
+            source_path=source_path,
+            today=today,
+            is_new=True,
+        )
+    except (FileNotFoundError, PolicyError, ConvertError, ValueError) as exc:
+        return _fail(str(exc), category=nature)
+    report = assess_for_ingest(prepared, root)
+    result = report.as_dict()
+    result.update(
+        {
+            "ok": report.status != "ERROR",
+            "category": nature,
+            "source_path": origin,
+            "allow_index_write": allow_index_write(),
+            "warnings": warnings,
+        }
+    )
+    if report.status == "ERROR":
+        result["written"] = False
+        result["error"] = "；".join(report.hard_failures) or "入库失败"
+        return result
+    if report.status == "MERGE_CANDIDATE":
+        result["written"] = False
+        result["index_written"] = False
+        result["next"] = "先 read_knowledge 读取 duplicate_of，合并更新同主题文件，不要另起重复稿。"
+        return result
+    destination = _allocate(root / nature, _safe_stem(report.title))
+    try:
+        atomic_write(root, destination, prepared)
+    except ProtectedPathError as exc:
+        return _fail(str(exc), category=nature)
+    except ConflictError as exc:
+        return _fail(str(exc), category=nature, status="CONFLICT")
+    written = _refresh_index(root)
+    result.update(
+        {
+            "written": True,
+            "path": relative_posix(root, destination),
+            "index_written": written,
+            "index_target": "INDEX.md",
+        }
+    )
+    return result
+
+
+def secretary_scan(vault_path: str | None = None, today: date | None = None) -> dict[str, object]:
+    root = _root(vault_path)
+    findings = scan_due(root, today=today)
+    items = [
+        {"kind": item.kind, "path": item.path, "detail": item.detail, "id": item.path}
+        for item in findings
+    ]
+    return {
+        "ok": True,
+        "count": len(items),
+        "items": items,
+        "text": format_scan(findings),
+        "note": "只建议，不自动改状态或归档。",
+    }
+
+
+def list_quarantine_queue(vault_path: str | None = None) -> dict[str, object]:
+    scan = secretary_scan(vault_path)
+    items: list[dict[str, object]] = []
+    for item in scan["items"]:
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("kind") or "")
+        if kind not in {"due_review", "stale_open"}:
+            continue
+        path = str(item.get("path") or "")
+        items.append(
+            {
+                "id": path,
+                "title": Path(path).stem,
+                "path": path,
+                "summary": str(item.get("detail") or ""),
+                "status": "OPEN_REVIEW",
+                "category": path.split("/", 1)[0],
+            }
+        )
+    return {
+        "ok": True,
+        "count": len(items),
+        "items": items,
+        "note": "隔离队列已改为待办复查：列出到期 review 与长期未动的 open 条目。只建议，不自动改状态或归档。",
+    }
+
+
+def resolve_quarantine_downgrade(queue_id: str) -> dict[str, object]:
+    return {
+        "ok": False,
+        "status": "RETIRED",
+        "queue_id": queue_id,
+        "error": _RETIRED,
+        "written": False,
+    }
+
+
+def resolve_quarantine_revise(queue_id: str, revised_markdown: str) -> dict[str, object]:
+    return {
+        "ok": False,
+        "status": "RETIRED",
+        "queue_id": queue_id,
+        "error": _RETIRED,
+        "written": False,
+        "revised_ignored": bool(revised_markdown.strip()),
+    }
+
+
+def register_category(
+    key: str,
+    label: str,
+    includes: str,
+    excludes: str,
+    vault_path: str | None = None,
+) -> dict[str, object]:
+    root = _root(vault_path)
+    try:
+        table = taxonomy_register(root, key, label, includes, excludes)
+    except TaxonomyError as exc:
+        return _fail(str(exc))
+    return {
+        "ok": True,
+        "key": key,
+        "categories": list(table.category_keys),
+        "synced_natures": list(DAILY_PARTITIONS),
+    }
+
+
+def _find_memory_file(root: Path, name: str) -> Path | None:
+    preferred = root / CONFIRMED_PARTITION / MEMORY_SUBDIR / name
+    if preferred.is_file():
+        return preferred
+    confirmed = root / CONFIRMED_PARTITION
+    if not confirmed.is_dir():
+        return None
+    matches = sorted(path for path in confirmed.rglob(name) if path.is_file())
+    return matches[0] if matches else None
+
+
+def get_memory_context(vault_path: str | None = None) -> dict[str, object]:
+    root = _root(vault_path)
+    files: list[dict[str, object]] = []
+    for name in MEMORY_FILES:
+        path = _find_memory_file(root, name)
+        if path is None:
+            files.append(
+                {
+                    "name": name,
+                    "relative_path": f"{CONFIRMED_PARTITION}/{MEMORY_SUBDIR}/{name}",
+                    "exists": False,
+                    "bytes": 0,
+                    "sha256": None,
+                    "content": None,
+                }
+            )
+            continue
+        data = path.read_bytes()
+        text = decode_text(data)
+        files.append(
+            {
+                "name": name,
+                "relative_path": relative_posix(root, path),
+                "exists": True,
+                "bytes": len(data),
+                "sha256": hashlib.sha256(data).hexdigest(),
+                "content": text if text is not None else "",
+            }
+        )
+    return {"directory": f"{MEMORY_DIR}/{MEMORY_SUBDIR}", "files": files}
+
+
+def build_index(vault_path: str | None = None) -> dict[str, object]:
+    root = _root(vault_path)
+    result = rebuild_index(root)
+    return {
+        "written": result.written,
+        "path": result.target,
+        "allow_index_write": allow_index_write(),
+        "markdown": result.markdown,
+    }
+
+
+def lint(vault_path: str | None = None) -> dict[str, object]:
+    report = lint_library(_root(vault_path))
+    return {
+        "scanned_files": report.scanned_files,
+        "error_count": len(report.errors),
+        "warning_count": len(report.warnings),
+        "errors": [item.as_dict() for item in report.errors],
+        "warnings": [item.as_dict() for item in report.warnings],
+    }
+
+
+def secretary_check_due_text(vault_path: str | None = None, today: date | None = None) -> str:
+    return str(secretary_scan(vault_path, today=today)["text"])

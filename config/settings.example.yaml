@@ -1,0 +1,11 @@
+# 复制为 settings.yaml 或通过 KB_SETTINGS 指向本文件。
+# 不要把密钥写进配置。KB_ROOT 环境变量优先于 kb_root。
+
+kb_root: E:/02_Personal/02_Knowledge
+
+# 多 Vault 白名单。调用时可传 vault_path，必须命中下列路径之一。
+vaults:
+  personal: E:/02_Personal/02_Knowledge
+
+# 检索缓存按 Vault 路径哈希隔离，不混用。
+cache_root: .cache/kb

@@ -6,8 +6,10 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from kb.config import DAILY_PARTITIONS, MAX_SEARCH_BYTES, SEARCH_DEFAULT_EXCLUDED, TEXT_SUFFIXES
+from kb.config import CLIP_BUFFER, DAILY_PARTITIONS, MAX_SEARCH_BYTES, SEARCH_DEFAULT_EXCLUDED, TEXT_SUFFIXES
 from kb.workspace import iter_files, looks_binary, read_text, relative_posix
+
+_SKIP_NAMES = frozenset({"README.md", "PROFILE.md", "INDEX.md"})
 
 
 @dataclass(frozen=True)
@@ -67,8 +69,13 @@ def search_library(
         if path.suffix.lower() not in TEXT_SUFFIXES:
             continue
         relative = relative_posix(root_resolved, path)
+        name = path.name
+        if name in _SKIP_NAMES:
+            continue
         zone = relative.split("/", 1)[0] if "/" in relative else ""
         if not include_archive and zone in SEARCH_DEFAULT_EXCLUDED:
+            continue
+        if relative == CLIP_BUFFER or relative.startswith(f"{CLIP_BUFFER}/"):
             continue
         try:
             size = path.stat().st_size

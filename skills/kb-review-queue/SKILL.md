@@ -8,35 +8,8 @@ description: >-
 
 # 秘书汇报与待办复查
 
-使用项目 MCP `qingsys-kb`。先读索引和待办，再按用户原话行动。没有明确指令时，只汇报，不改文件。
+使用项目 MCP `qingsys-kb`。调用 `secretary_scan`。没有明确指令时只汇报，不改文件。
 
-## 展示
+执行规则以仓库母本为准：
 
-1. 调用 `read_knowledge`，`path` 传 `INDEX.md`。
-2. 调用 `list_quarantine_queue`。该工具已改为列出到期 `review` 与长期未动的 `open` 条目。
-3. 用简表列出路径、标题、`state`、`updated`、`review` 和原因。
-4. 队列为空时直接说明没有待收尾条目。
-
-用户点名某一条时，用 `read_knowledge` 读取原文，只摘标题、状态和关键句，不把整篇长文重贴一遍，除非用户要求看原文。
-
-## 汇报内容
-
-按需汇总：
-
-- 待收尾事项
-- 反复出现的主题
-- 前后冲突的记录
-- 最多 2 条最需要先看的到期或长期未动 `open` 条目
-
-`03-clips` 只作为外部参考列出。`99-archive` 默认不展开，除非用户明确要求查归档。
-
-## 旧隔离口令
-
-`resolve_quarantine_downgrade` 与 `resolve_quarantine_revise` 已停用。用户再说「降级」或「重审」时，说明隔离队列已退役，并改为给出复查建议。不要把稿件写回 `00-Inbox` 或 `_Quarantine`。
-
-## 边界
-
-- 只建议，不擅自覆盖定论、改状态或归档。
-- AI 分析不混改用户原始记录。
-- 不把采集材料当成定论。
-- 不要手改 `E:\02_Personal\02_Knowledge` 里的文件，除非用户明确要求写入且走 `kb-distill`。
+`E:\01_Work\01_PersonalProjects\024-KnowledgeBase\prompts\secretary-rules.md`

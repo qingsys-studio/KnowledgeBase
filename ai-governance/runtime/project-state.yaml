@@ -1,9 +1,9 @@
 schema_version: 1.2.0
 project_id: PROJECT-BOUND
-state_revision: 5
+state_revision: 6
 last_writer:
   module_id: dev-task-current
-  source_ref: ai-governance/runtime/inbox/receipts/2026-12-26_001_kb-memory-v2.md
+  source_ref: ai-governance/runtime/inbox/receipts/2026-12-26_002_kb-matrix-v3.md
 workflow_phase: PLANNING
 binding:
   binding_id: BINDING-0518688838ad
@@ -15,9 +15,9 @@ current_anchor:
   mg: null
   mod: null
   fp:
-    artifact_id: FP-KB-MEMORY-V2
+    artifact_id: FP-KB-MATRIX-V3
     version: v1
-    content_hash: 0be7dad957754b23b7abf170dcbd9c90f58a8844a421b19f5e66ecc4e227ba68
+    content_hash: e53271c06e7795a84c65670e8c0031ddaa092fa5dced3b703c89ef5112cbafb2
   gate: null
   adjustment: null
   requirement_change: null
@@ -58,14 +58,14 @@ legal_actions:
 - ANALYZE
 recent_refs:
   receipts:
+  - ai-governance/runtime/inbox/receipts/2026-12-26_002_kb-matrix-v3.md
   - ai-governance/runtime/inbox/receipts/2026-12-26_001_kb-memory-v2.md
   - ai-governance/runtime/inbox/receipts/2026-12-11_003_kb-skill-cn-trigger.md
-  - ai-governance/runtime/inbox/receipts/2026-12-11_002_technical-manual-release.md
   handoffs: []
 authority_mode: EXTERNAL_BINDING
 authorization:
   status: CONSUMED
   plan_ref: null
-  decision_ref: "【授权执行】按阶段 A/B/C/D 所列范围执行；未列事项不做。"
+  decision_ref: "【授权执行】一次性完成 FP-KB-MATRIX-V3：将 02_Knowledge 升级为 3×9 对称矩阵并落盘 Dashboard.base 与 00-clip-buffer/，同时将 024-KnowledgeBase 重构为模块化确定性薄内核与宿主无关 prompts/ 母本。未列事项不做。"
   invalidation_reason: null
-content_hash: e5972c38ed83f657c624d307053614336a53fbd8aaeff811424b5bc7929f0fa2
+content_hash: 9f604beefe461bec675c700262ff371f726f39b1181ff810ca5ae4604e22cf54

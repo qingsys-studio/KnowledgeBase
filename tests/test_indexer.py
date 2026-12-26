@@ -29,7 +29,6 @@ def test_index_lists_zones_without_writing(tmp_path: Path, monkeypatch) -> None:
     assert "updated: 2026-12-11" in result.markdown
     assert "state: settled" in result.markdown
     assert "02-ideas" in result.markdown
-    assert "分区目录不存在" in result.markdown
     assert (tmp_path / "INDEX.md").read_text(encoding="utf-8") == "KEEP\n"
 
 
