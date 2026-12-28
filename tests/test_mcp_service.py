@@ -103,6 +103,7 @@ def test_server_registers_core_and_legacy_tools(monkeypatch) -> None:
         "get_memory_context",
         "list_buffer",
         "read_buffer",
+        "read_note",
         "search_knowledge",
         "read_knowledge",
         "ingest_document",

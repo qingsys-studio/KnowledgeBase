@@ -225,6 +225,7 @@ def test_legacy_tools_can_be_hidden(monkeypatch) -> None:
             "get_memory_context",
             "list_buffer",
             "read_buffer",
+            "read_note",
         }
     finally:
         monkeypatch.setenv("MCP_EXPOSE_LEGACY_TOOLS", "true")

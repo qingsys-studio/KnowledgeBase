@@ -12,6 +12,7 @@ from kb.config import (
     CLIP_BUFFER,
     CONFIRMED_PARTITION,
     DAILY_PARTITIONS,
+    PARTITIONS,
     IDEAS_PARTITION,
     LEGACY_PARTITIONS,
     MEMORY_DIR,
@@ -790,7 +791,17 @@ def read_buffer(
         return {"ok": False, "error": f"缓冲夹中找不到文件: {filename}"}
     if resolved.suffix.lower() != ".md" or resolved.name.lower() == "readme.md":
         return {"ok": False, "error": "只能读取缓冲夹中的非 README Markdown 文件。"}
-    text = _decode_utf8(resolved.read_bytes())
+    payload = _read_markdown_slice(resolved, max_chars, offset)
+    payload.update({"ok": True, "filename": resolved.name})
+    return payload
+
+
+_NOTE_ROOT_FILES = frozenset({"index.md", "profile.md", "readme.md"})
+_NOTE_PARTITIONS = frozenset(PARTITIONS)
+
+
+def _read_markdown_slice(path: Path, max_chars: int, offset: int) -> dict[str, object]:
+    text = _decode_utf8(path.read_bytes())
     parsed = split_frontmatter(text)
     data = parsed.data if parsed.present and not parsed.invalid else {}
     body, cleaned_stats = _clean_buffer_body(parsed.body)
@@ -800,10 +811,8 @@ def read_buffer(
     total_chars = len(body)
     truncated = start + len(sliced) < total_chars
     return {
-        "ok": True,
-        "filename": resolved.name,
-        "size_bytes": resolved.stat().st_size,
-        "modified_at": _modified_at(resolved),
+        "size_bytes": path.stat().st_size,
+        "modified_at": _modified_at(path),
         "frontmatter": {key: _frontmatter_value(data, key) for key in _BUFFER_FM_READ_KEYS},
         "body": sliced,
         "total_chars": total_chars,
@@ -813,6 +822,71 @@ def read_buffer(
         "next_offset": (start + len(sliced)) if truncated else None,
         "cleaned_stats": cleaned_stats,
     }
+
+
+def _note_path_error(path: str) -> str | None:
+    if path is None or not str(path).strip():
+        return "路径不能为空。"
+    raw = str(path)
+    if "\0" in raw:
+        return "路径包含非法空字符。"
+    normalized = raw.replace("\\", "/").strip()
+    candidate = Path(raw)
+    if (
+        candidate.is_absolute()
+        or bool(candidate.drive)
+        or normalized.startswith("/")
+        or raw.startswith("\\\\")
+    ):
+        return "路径不能是绝对路径。"
+    parts = [part for part in normalized.split("/") if part not in ("", ".")]
+    if not parts:
+        return "路径不能为空。"
+    if any(part == ".." for part in parts):
+        return "路径不能包含 '..'。"
+    if any(part.startswith(".") for part in parts):
+        return "不能读取隐藏文件或目录。"
+    if parts[0] == CLIP_BUFFER:
+        return "00-clip-buffer 中的剪藏请改用 read_buffer 读取。"
+    if parts[-1].lower() == "categories.yaml":
+        return "不能读取 categories.yaml。"
+    if not parts[-1].lower().endswith(".md"):
+        return "只能读取 Markdown 文件。"
+    if len(parts) == 1:
+        if parts[0].lower() not in _NOTE_ROOT_FILES:
+            return "根目录只允许读取 INDEX.md、PROFILE.md 或 README.md。"
+        return None
+    if parts[0] not in _NOTE_PARTITIONS:
+        return "只能读取 01-confirmed、02-ideas、03-clips、99-archive 下的笔记，或根目录 INDEX.md、PROFILE.md、README.md。"
+    return None
+
+
+def read_note(
+    path: str,
+    max_chars: int = 12000,
+    offset: int = 0,
+    vault_path: str | None = None,
+) -> dict[str, object]:
+    rejected = _note_path_error(path)
+    if rejected is not None:
+        return {"ok": False, "error": rejected}
+    if int(offset) < 0:
+        return {"ok": False, "error": "offset 必须大于等于 0。"}
+    root = _root(vault_path)
+    normalized = str(path).replace("\\", "/").strip()
+    target = root / Path(*[part for part in normalized.split("/") if part not in ("", ".")])
+    resolved = resolved_inside(root, target)
+    if resolved is None:
+        return {"ok": False, "error": f"路径越出知识库: {path}"}
+    relative = relative_posix(root, resolved)
+    relocated = _note_path_error(relative)
+    if relocated is not None:
+        return {"ok": False, "error": relocated}
+    if not resolved.is_file():
+        return {"ok": False, "error": f"笔记不存在: {relative}"}
+    payload = _read_markdown_slice(resolved, max_chars, offset)
+    payload.update({"ok": True, "path": relative})
+    return payload
 
 
 def build_index(vault_path: str | None = None) -> dict[str, object]:

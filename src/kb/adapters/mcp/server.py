@@ -100,6 +100,11 @@ def build_server() -> MCPServer:
         """按纯文件名读取 00-clip-buffer 中的一篇剪藏。只读，不写盘，入库仍须 commit_distill。"""
         return service.read_buffer(filename, max_chars, offset)
 
+    @mcp.tool()
+    def read_note(path: str, max_chars: int = 12000, offset: int = 0) -> dict:
+        """按相对路径读取正式目录中的单篇 Markdown 全文。只读，缓冲夹请改用 read_buffer。"""
+        return service.read_note(path, max_chars, offset)
+
     if expose_legacy_mcp_tools():
 
         @mcp.tool()
