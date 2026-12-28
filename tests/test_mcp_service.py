@@ -101,6 +101,8 @@ def test_server_registers_core_and_legacy_tools(monkeypatch) -> None:
         "secretary_scan",
         "register_category",
         "get_memory_context",
+        "list_buffer",
+        "read_buffer",
         "search_knowledge",
         "read_knowledge",
         "ingest_document",

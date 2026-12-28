@@ -59,7 +59,7 @@ $parentExisted = Test-Path -LiteralPath $OutputRoot
 try {
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
     & robocopy $RepoRoot $stage /E /NFL /NDL /NJH /NJS /nc /ns /np `
-        /XD .git .venv venv __pycache__ .pytest_cache .mypy_cache .ruff_cache .delivery-dev `
+        /XD .git .venv venv __pycache__ .pytest_cache .mypy_cache .ruff_cache .delivery-dev ai-governance `
         /XF .env docker-compose.yml *.pyc
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed with exit $LASTEXITCODE" }
 

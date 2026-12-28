@@ -1,5 +1,7 @@
 # WBS-03B 工程立项预览清单
 
+> 历史记录。文中的治理绑定、`AGENTS.md`、`.delivery-dev/` 和 `ai-governance/` 已从本仓库删除，不再作为现行入口。
+
 - 阶段：`WBS-03B-PREVIEW`
 - 勘察日期：2026-12-01
 - 落盘位置：`E:\01_Work\01_PersonalProjects\024-KnowledgeBase\docs\WBS-03B-工程立项预览清单.md`

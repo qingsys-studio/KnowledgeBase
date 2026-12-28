@@ -7,9 +7,8 @@
 - 开发地址：`http://127.0.0.1:3860`
 - 知识库挂载：`E:/02_Personal/02_Knowledge` → `/knowledge:ro`
 - 开发环境写开关：`KB_ALLOW_INDEX_WRITE=0`。索引接口只返回 Markdown，不写 `INDEX.md`
-- 治理内核：外置绑定，见 `.delivery-dev/project-binding.yaml`
 
-数据仓按四个目录组织：`01-confirmed/`、`02-ideas/`、`03-clips/`、`99-archive/`。根目录保留 `INDEX.md`。
+数据仓按这些目录组织：`01-confirmed/`、`02-ideas/`、`03-clips/`、`00-clip-buffer/`、`99-archive/`。根目录保留 `INDEX.md`。
 
 ## 接口
 

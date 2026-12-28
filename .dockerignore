@@ -1,4 +1,6 @@
 .git
+.delivery-dev
+ai-governance
 .venv
 __pycache__
 .pytest_cache

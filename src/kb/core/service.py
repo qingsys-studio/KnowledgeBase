@@ -38,7 +38,15 @@ from kb.modules.taxonomy import validate_pair
 from kb.search import search_library
 from kb.workspace import decode_text, iter_files, read_text, relative_posix, resolved_inside
 
-_UNSAFE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_UNSAFE = re.compile(r'[<>:"/\\|?*#^\[\]\x00-\x1f]')
+_STEM_MAX_CHARS = 80
+_STEM_MAX_BYTES = 180
+_STEM_SEPARATORS = ("——", "—", "·", "-", " ", "，", ",", "；", ";", "：", ":")
+_STEM_OPENERS = {"（": "）", "(": ")", "【": "】", "「": "」", "『": "』", "“": "”"}
+_STEM_TRAIL = "-_·—：:;.。． "
+_RESERVED_STEMS = frozenset(
+    {"CON", "PRN", "AUX", "NUL", *(f"COM{n}" for n in range(1, 10)), *(f"LPT{n}" for n in range(1, 10))}
+)
 _RETIRED = (
     "隔离队列已停用。请改用 secretary_scan 或 list_quarantine_queue 查看到期 review 与长期未动的 open 条目；"
     "不要把稿件写回已撤销的 _Quarantine 或 00-Inbox。"
@@ -60,15 +68,67 @@ def _inside(root: Path, relative: str) -> Path | None:
     return resolved_inside(root, root / normalized)
 
 
+def _stem_within_limits(text: str) -> bool:
+    return len(text) <= _STEM_MAX_CHARS and len(text.encode("utf-8")) <= _STEM_MAX_BYTES
+
+
+def _stem_prefix(text: str) -> str:
+    chars: list[str] = []
+    used = 0
+    for char in text:
+        encoded = char.encode("utf-8")
+        if len(chars) + 1 > _STEM_MAX_CHARS or used + len(encoded) > _STEM_MAX_BYTES:
+            break
+        chars.append(char)
+        used += len(encoded)
+    return "".join(chars)
+
+
+def _trim_stem_tail(text: str) -> str:
+    return text.rstrip(_STEM_TRAIL).strip(".")
+
+
+def _drop_unclosed_brackets(text: str) -> str:
+    stack: list[tuple[int, str]] = []
+    for index, char in enumerate(text):
+        if char in _STEM_OPENERS:
+            stack.append((index, char))
+            continue
+        if stack and char == _STEM_OPENERS[stack[-1][1]]:
+            stack.pop()
+    if not stack:
+        return text
+    return _trim_stem_tail(text[: stack[0][0]])
+
+
+def _cut_stem(text: str) -> str:
+    if _stem_within_limits(text):
+        return text
+    prefix = _stem_prefix(text)
+    cut_at = -1
+    for separator in _STEM_SEPARATORS:
+        found = prefix.rfind(separator)
+        if found > cut_at:
+            cut_at = found
+    if cut_at > 0:
+        bounded = _trim_stem_tail(prefix[:cut_at])
+        if bounded:
+            return _drop_unclosed_brackets(bounded)
+    return _drop_unclosed_brackets(_trim_stem_tail(prefix))
+
+
 def _safe_stem(title: str) -> str:
-    cleaned = _UNSAFE.sub("-", title).strip().strip(".")
+    cleaned = _UNSAFE.sub("-", title or "").strip().strip(".")
     cleaned = re.sub(r"\s+", "-", cleaned)
-    cleaned = cleaned[:40].strip("-.")
+    cleaned = cleaned.strip("-.")
+    cleaned = _cut_stem(cleaned)
+    cleaned = _trim_stem_tail(cleaned)
+    if cleaned.upper() in _RESERVED_STEMS:
+        cleaned = f"{cleaned}-note"
     return cleaned or "note"
 
 
-def _allocate(directory: Path, stem: str) -> Path:
-    directory.mkdir(parents=True, exist_ok=True)
+def _candidate_path(directory: Path, stem: str) -> Path:
     candidate = directory / f"{stem}.md"
     if not candidate.exists():
         return candidate
@@ -77,6 +137,16 @@ def _allocate(directory: Path, stem: str) -> Path:
         if not alternative.exists():
             return alternative
     raise OSError(f"无法分配文件名: {stem}")
+
+
+def _allocate(directory: Path, stem: str) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    return _candidate_path(directory, stem)
+
+
+def _preview_new_path(root: Path, nature: str, category: str, title: str) -> str:
+    destination = _candidate_path(root / nature / category, _safe_stem(title))
+    return f"{nature}/{category}/{destination.name}"
 
 
 def _refresh_index(root: Path) -> bool:
@@ -275,6 +345,8 @@ def prepare_distill(
             "prepared_markdown": prepared,
         }
     )
+    if report.status == "ACCEPTED":
+        result["path"] = _preview_new_path(root, nature.strip(), category.strip(), report.title)
     return result
 
 
@@ -564,6 +636,183 @@ def get_memory_context(vault_path: str | None = None) -> dict[str, object]:
             }
         )
     return {"directory": f"{MEMORY_DIR}/{MEMORY_SUBDIR}", "files": files}
+
+
+_BUFFER_HEAD_BYTES = 16384
+_BUFFER_FM_READ_KEYS = ("title", "source", "author", "published", "created", "description", "tags")
+_BASE64_IMAGE = re.compile(r"data:image/[A-Za-z0-9.+-]+;base64,[A-Za-z0-9+/=\s]+", re.IGNORECASE)
+_INLINE_SVG = re.compile(r"<svg\b[^>]*>.*?</svg>", re.IGNORECASE | re.DOTALL)
+_MULTI_BLANK = re.compile(r"\n{3,}")
+
+
+def _clamp_bound(value: int, lower: int, upper: int) -> int:
+    return max(lower, min(int(value), upper))
+
+
+def _modified_at(path: Path) -> str:
+    return datetime.fromtimestamp(path.stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+
+
+def _decode_utf8(data: bytes) -> str:
+    if data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]
+    return data.decode("utf-8", errors="replace")
+
+
+def _frontmatter_value(data: dict, key: str) -> object:
+    if key not in data:
+        return None
+    value = data[key]
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.strftime("%Y-%m-%d %H:%M")
+    if isinstance(value, date):
+        return value.isoformat()
+    return value
+
+
+def _buffer_root(vault_path: str | None = None) -> tuple[Path, Path] | dict[str, object]:
+    root = _root(vault_path)
+    buffer = root / CLIP_BUFFER
+    if not buffer.is_dir():
+        return {
+            "ok": False,
+            "error": "缓冲夹 00-clip-buffer 不存在，无法读取剪藏文件。",
+        }
+    return root, buffer.resolve()
+
+
+def _read_buffer_head(path: Path) -> str:
+    with path.open("rb") as handle:
+        return _decode_utf8(handle.read(_BUFFER_HEAD_BYTES))
+
+
+def _list_frontmatter(path: Path) -> tuple[object, object]:
+    parsed = split_frontmatter(_read_buffer_head(path))
+    data = parsed.data if parsed.present and not parsed.invalid else {}
+    return _frontmatter_value(data, "title"), _frontmatter_value(data, "source")
+
+
+def _clean_buffer_body(body: str) -> tuple[str, dict[str, int]]:
+    images = _BASE64_IMAGE.findall(body)
+    without_images = _BASE64_IMAGE.sub("[已省略内联图片]", body)
+    svgs = _INLINE_SVG.findall(without_images)
+    without_svgs = _INLINE_SVG.sub("[已省略内嵌 SVG]", without_images)
+    cleaned = _MULTI_BLANK.sub("\n\n", without_svgs)
+    return cleaned, {
+        "omitted_base64_images": len(images),
+        "omitted_svgs": len(svgs),
+    }
+
+
+def _buffer_filename_error(filename: str) -> str | None:
+    if filename is None or not str(filename).strip():
+        return "文件名不能为空。"
+    name = str(filename)
+    if "\0" in name:
+        return "文件名包含非法空字符。"
+    if "/" in name or "\\" in name:
+        return "文件名必须是纯文件名，不能包含路径分隔符。"
+    if ".." in name:
+        return "文件名不能包含 '..'。"
+    candidate = Path(name)
+    if candidate.is_absolute() or bool(candidate.drive) or name.startswith("\\\\"):
+        return "文件名不能是绝对路径。"
+    if name.lower() == "readme.md":
+        return "不能读取缓冲夹中的 README.md。"
+    if not name.lower().endswith(".md"):
+        return "只能读取缓冲夹中的 .md 文件。"
+    return None
+
+
+def list_buffer(limit: int = 20, vault_path: str | None = None) -> dict[str, object]:
+    located = _buffer_root(vault_path)
+    if isinstance(located, dict):
+        return located
+    _root_path, buffer = located
+    limit = _clamp_bound(limit, 1, 50)
+    entries: list[tuple[float, str, Path]] = []
+    for path in buffer.iterdir():
+        name = path.name
+        if name.startswith(".") or name.lower() == "readme.md":
+            continue
+        if path.suffix.lower() != ".md":
+            continue
+        resolved = resolved_inside(buffer, path)
+        if resolved is None or not resolved.is_file():
+            continue
+        if resolved.suffix.lower() != ".md" or resolved.name.lower() == "readme.md":
+            continue
+        entries.append((resolved.stat().st_mtime, resolved.name, resolved))
+    entries.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    truncated = len(entries) > limit
+    files: list[dict[str, object]] = []
+    for _mtime, _name, path in entries[:limit]:
+        title, source = _list_frontmatter(path)
+        files.append(
+            {
+                "filename": path.name,
+                "size_bytes": path.stat().st_size,
+                "modified_at": _modified_at(path),
+                "title": title,
+                "source": source,
+            }
+        )
+    return {
+        "ok": True,
+        "count": len(files),
+        "truncated": truncated,
+        "files": files,
+    }
+
+
+def read_buffer(
+    filename: str,
+    max_chars: int = 12000,
+    offset: int = 0,
+    vault_path: str | None = None,
+) -> dict[str, object]:
+    rejected = _buffer_filename_error(filename)
+    if rejected is not None:
+        return {"ok": False, "error": rejected}
+    if int(offset) < 0:
+        return {"ok": False, "error": "offset 必须大于等于 0。"}
+    located = _buffer_root(vault_path)
+    if isinstance(located, dict):
+        return located
+    _root_path, buffer = located
+    target = buffer / str(filename)
+    resolved = resolved_inside(buffer, target)
+    if resolved is None:
+        return {"ok": False, "error": f"文件越出缓冲夹 00-clip-buffer: {filename}"}
+    if not resolved.is_file():
+        return {"ok": False, "error": f"缓冲夹中找不到文件: {filename}"}
+    if resolved.suffix.lower() != ".md" or resolved.name.lower() == "readme.md":
+        return {"ok": False, "error": "只能读取缓冲夹中的非 README Markdown 文件。"}
+    text = _decode_utf8(resolved.read_bytes())
+    parsed = split_frontmatter(text)
+    data = parsed.data if parsed.present and not parsed.invalid else {}
+    body, cleaned_stats = _clean_buffer_body(parsed.body)
+    max_chars = _clamp_bound(max_chars, 500, 30000)
+    start = int(offset)
+    sliced = body[start : start + max_chars]
+    total_chars = len(body)
+    truncated = start + len(sliced) < total_chars
+    return {
+        "ok": True,
+        "filename": resolved.name,
+        "size_bytes": resolved.stat().st_size,
+        "modified_at": _modified_at(resolved),
+        "frontmatter": {key: _frontmatter_value(data, key) for key in _BUFFER_FM_READ_KEYS},
+        "body": sliced,
+        "total_chars": total_chars,
+        "offset": start,
+        "returned_chars": len(sliced),
+        "truncated": truncated,
+        "next_offset": (start + len(sliced)) if truncated else None,
+        "cleaned_stats": cleaned_stats,
+    }
 
 
 def build_index(vault_path: str | None = None) -> dict[str, object]:

@@ -90,6 +90,16 @@ def build_server() -> MCPServer:
         """优先读取 01-confirmed/standards/ 下三份核心文件，找不到再按文件名在 01-confirmed/ 递归。"""
         return service.get_memory_context()
 
+    @mcp.tool()
+    def list_buffer(limit: int = 20) -> dict:
+        """列出 00-clip-buffer 直属 Markdown 剪藏。只读，不递归，不改文件。"""
+        return service.list_buffer(limit)
+
+    @mcp.tool()
+    def read_buffer(filename: str, max_chars: int = 12000, offset: int = 0) -> dict:
+        """按纯文件名读取 00-clip-buffer 中的一篇剪藏。只读，不写盘，入库仍须 commit_distill。"""
+        return service.read_buffer(filename, max_chars, offset)
+
     if expose_legacy_mcp_tools():
 
         @mcp.tool()
